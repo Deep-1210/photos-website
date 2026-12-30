@@ -1,0 +1,58 @@
+import { ArrowUp, AtSign, Camera, Globe, Mail } from 'lucide-react';
+
+// Replace the "#" hrefs with your real profile links.
+const SOCIAL_LINKS = [
+  { label: 'Instagram', href: '#', icon: Camera },
+  { label: 'Website', href: '#', icon: Globe },
+  { label: 'Social', href: '#', icon: AtSign },
+  { label: 'Email', href: '#', icon: Mail },
+];
+
+export default function Footer() {
+  const year = new Date().getFullYear();
+
+  return (
+    <footer className="border-t border-line bg-paper">
+      <div className="mx-auto flex max-w-7xl flex-col gap-10 px-5 py-14 sm:px-8 md:flex-row md:items-center md:justify-between">
+        <div>
+          <a href="#home" className="flex items-center gap-2.5">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-ink text-white">
+              <Camera className="h-4.5 w-4.5" strokeWidth={1.8} />
+            </span>
+            <span className="font-display text-2xl font-semibold">Memories</span>
+          </a>
+          <p className="mt-3 max-w-xs text-sm text-muted">Every moment tells a story. Thank you for being part of ours.</p>
+        </div>
+
+        <div className="flex flex-col gap-6 md:items-end">
+          <div className="flex gap-2">
+            {SOCIAL_LINKS.map(({ label, href, icon: Icon }) => (
+              <a
+                key={label}
+                href={href}
+                aria-label={label}
+                title={label}
+                className="flex h-10 w-10 items-center justify-center rounded-full border border-line text-stone-500 transition-all duration-300 hover:-translate-y-0.5 hover:border-stone-300 hover:text-ink"
+              >
+                <Icon className="h-4 w-4" strokeWidth={1.8} />
+              </a>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+            className="group inline-flex cursor-pointer items-center gap-2 text-sm font-medium text-ink"
+          >
+            Back to top
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-sand transition-transform duration-300 group-hover:-translate-y-1">
+              <ArrowUp className="h-4 w-4" />
+            </span>
+          </button>
+        </div>
+      </div>
+      <div className="border-t border-line">
+        <p className="mx-auto max-w-7xl px-5 py-6 text-xs text-muted sm:px-8">© {year} Memories. All photographs belong to their respective owners.</p>
+      </div>
+    </footer>
+  );
+}

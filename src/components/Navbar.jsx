@@ -1,0 +1,150 @@
+import { useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Camera, Menu, Search, X } from 'lucide-react';
+
+const NAV_LINKS = [
+  { label: 'Home', href: '#home' },
+  { label: 'All Photos', href: '#gallery' },
+  { label: 'Events', href: '#recent' },
+  { label: 'About', href: '#about' },
+];
+
+const MENU_ANIMATION_MS = 300;
+
+export default function Navbar({ onSearchClick }) {
+  const [scrolled, setScrolled] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [active, setActive] = useState('#home');
+
+  useEffect(() => {
+    const handleScroll = () => setScrolled(window.scrollY > 12);
+    handleScroll();
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
+
+  // Highlight the section currently in view.
+  useEffect(() => {
+    const sections = NAV_LINKS.map((link) => document.querySelector(link.href)).filter(Boolean);
+    if (!sections.length || typeof IntersectionObserver === 'undefined') return undefined;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries.filter((entry) => entry.isIntersecting);
+        if (visible.length) setActive(`#${visible[0].target.id}`);
+      },
+      { rootMargin: '-45% 0px -50% 0px' },
+    );
+    sections.forEach((section) => observer.observe(section));
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const handleKey = (event) => event.key === 'Escape' && setMenuOpen(false);
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [menuOpen]);
+
+  // Scroll in JS: when the mobile menu is open, wait for its collapse animation to finish,
+  // otherwise the browser cancels the smooth scroll midway.
+  const handleNavClick = (event, href) => {
+    event.preventDefault();
+    const wasMenuOpen = menuOpen;
+    setMenuOpen(false);
+    window.history.replaceState(null, '', href);
+    const scroll = () => document.querySelector(href)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (wasMenuOpen) setTimeout(scroll, MENU_ANIMATION_MS + 40);
+    else scroll();
+  };
+
+  const handleSearch = () => {
+    if (menuOpen) {
+      setMenuOpen(false);
+      setTimeout(onSearchClick, MENU_ANIMATION_MS + 40);
+    } else {
+      onSearchClick();
+    }
+  };
+
+  return (
+    <header
+      className={`fixed inset-x-0 top-0 z-40 transition-all duration-500 ${
+        scrolled || menuOpen ? 'border-b border-line/80 bg-canvas/85 backdrop-blur-xl' : 'border-b border-transparent bg-transparent'
+      }`}
+    >
+      <nav className="mx-auto flex h-16 max-w-7xl items-center justify-between px-5 sm:px-8 lg:h-20" aria-label="Main">
+        <a href="#home" className="group flex items-center gap-2.5" onClick={(event) => handleNavClick(event, '#home')}>
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-ink text-white shadow-soft transition-transform duration-300 group-hover:rotate-[-6deg]">
+            <Camera className="h-4.5 w-4.5" strokeWidth={1.8} />
+          </span>
+          <span className="font-display text-2xl font-semibold tracking-tight">Memories</span>
+        </a>
+
+        <ul className="hidden items-center gap-1 md:flex">
+          {NAV_LINKS.map((link) => (
+            <li key={link.href}>
+              <a
+                href={link.href}
+                onClick={(event) => handleNavClick(event, link.href)}
+                className={`relative rounded-full px-4 py-2 text-sm font-medium transition-colors duration-200 ${
+                  active === link.href ? 'text-ink' : 'text-muted hover:text-ink'
+                }`}
+              >
+                {link.label}
+                {active === link.href && (
+                  <motion.span layoutId="nav-active" className="absolute inset-x-4 -bottom-0.5 h-px bg-accent" transition={{ type: 'spring', stiffness: 380, damping: 32 }} />
+                )}
+              </a>
+            </li>
+          ))}
+        </ul>
+
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={handleSearch}
+            className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-ink transition-colors hover:bg-sand"
+            aria-label="Search photos"
+          >
+            <Search className="h-5 w-5" strokeWidth={1.8} />
+          </button>
+          <button
+            type="button"
+            onClick={() => setMenuOpen((open) => !open)}
+            className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-ink transition-colors hover:bg-sand md:hidden"
+            aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+            aria-expanded={menuOpen}
+          >
+            {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </button>
+        </div>
+      </nav>
+
+      <AnimatePresence>
+        {menuOpen && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: MENU_ANIMATION_MS / 1000, ease: [0.22, 1, 0.36, 1] }}
+            className="overflow-hidden md:hidden"
+          >
+            <ul className="space-y-1 px-5 pb-6 pt-2">
+              {NAV_LINKS.map((link, i) => (
+                <motion.li key={link.href} initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.05 * i }}>
+                  <a
+                    href={link.href}
+                    onClick={(event) => handleNavClick(event, link.href)}
+                    className={`block rounded-2xl px-4 py-3 font-display text-2xl transition-colors ${active === link.href ? 'bg-sand text-ink' : 'text-stone-600 hover:bg-sand'}`}
+                  >
+                    {link.label}
+                  </a>
+                </motion.li>
+              ))}
+            </ul>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </header>
+  );
+}

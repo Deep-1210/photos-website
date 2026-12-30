@@ -1,0 +1,153 @@
+# Memories — Google Drive Photo Album
+
+A premium, light-themed photo gallery built with **React + Vite + Tailwind CSS v4 + Framer Motion**. It reads every image from one public Google Drive folder through the Google Drive API v3 and shows them in a masonry gallery with a lightbox, slideshow, search and more. Photos you add to the folder appear the next time the page is refreshed.
+
+## Features
+
+- Hero with a live photo collage, total photo count and latest upload date
+- Masonry gallery (2–5 columns) that keeps each photo's aspect ratio, with skeleton placeholders, infinite scroll and a "Load more" fallback
+- Recently added carousel
+- Instant filename search with no extra API calls (press `/` to focus it)
+- Newest/oldest sort and a "Surprise me" random photo
+- Fullscreen lightbox: arrow keys, `Esc`, swipe on mobile, date, download and "Open in Drive" links, high-resolution loading with a blurred preview
+- Fullscreen slideshow: autoplay that waits for each image to load, Ken Burns effect, `Space` to pause, `F` for fullscreen
+- Loading, empty, "no results", "not configured" and error states, with a Retry button and clear explanations of common API errors
+- Performance: the gallery uses small thumbnails, full-size images load only in the viewer, rendering is paginated (30 at a time), images use native lazy loading, cards are memoized, and the viewer and slideshow code load on demand
+
+## Project structure
+
+```
+├── public/              favicon.svg, placeholder.svg
+├── src/
+│   ├── components/      Navbar, Hero, RecentPhotos, Gallery, PhotoCard, FallbackImage,
+│   │                    SearchBar, LoadingSkeleton, StatusStates, Lightbox, Slideshow,
+│   │                    About, Footer
+│   ├── services/        googleDriveService.js   (all Drive API code)
+│   ├── hooks/           useDrivePhotos.js, useInfiniteScroll.js
+│   ├── utils/           imageHelpers.js         (thumbnail/full/download URLs, formatting)
+│   ├── App.jsx, main.jsx, index.css
+├── .env.example
+├── index.html
+├── package.json
+└── vite.config.js
+```
+
+Tailwind CSS v4 is set up through the `@tailwindcss/vite` plugin and the `@theme` block in `src/index.css`, so the project has no `tailwind.config.js` or `postcss.config.js`.
+
+## 1. Google Cloud setup (API key)
+
+1. Open <https://console.cloud.google.com/> and create a project, or pick an existing one.
+2. Go to **APIs & Services → Library**, search for **Google Drive API**, and click **Enable**.
+3. Go to **APIs & Services → Credentials → Create credentials → API key**.
+4. Click the new key to restrict it. The key is part of the browser bundle, so restricting it is important:
+   - **Application restrictions → Websites**: add the addresses that will use it, for example
+     - `http://localhost:5173/*`
+     - `https://your-domain.com/*`
+   - **API restrictions → Restrict key**: select **Google Drive API** only.
+5. Save, then copy the key.
+
+> You do not need OAuth or a service account. The site only reads a folder that is already public.
+
+## 2. Make the Drive folder public
+
+1. Put all the photos in **one** Google Drive folder. Images in subfolders are not included.
+2. Right-click the folder → **Share** → **General access** → **Anyone with the link** → role **Viewer** → **Done**.
+3. Open the folder and copy its ID from the URL:
+   `https://drive.google.com/drive/folders/`**`1AbCdEfGhIjKlMnOpQrStUvWxYz`**
+4. Photos you add to the folder inherit its sharing, so they appear automatically. A file that was shared more strictly on its own may show as "Image unavailable".
+
+## 3. Configure environment variables
+
+```bash
+cp .env.example .env
+```
+
+```env
+VITE_GOOGLE_API_KEY=your_restricted_api_key
+VITE_DRIVE_FOLDER_ID=your_folder_id
+```
+
+Restart the dev server after changing `.env`. Vite reads it only at startup.
+
+## 4. Install and run locally
+
+Requires Node.js 20.19+ or 22.12+.
+
+```bash
+npm install
+npm run dev
+```
+
+Open <http://localhost:5173>.
+
+## 5. Production build
+
+```bash
+npm run build     # output goes to dist/
+npm run preview   # serves dist/ locally to check the build
+```
+
+Environment variables are built into the bundle at build time. Set them on your hosting provider before you build, and add the production domain to the API key's website restrictions.
+
+## 6. Deployment
+
+The output is a static site, so any static host works.
+
+**Vercel**
+1. Import the repository at <https://vercel.com/new> (framework preset: Vite).
+2. Add `VITE_GOOGLE_API_KEY` and `VITE_DRIVE_FOLDER_ID` under *Settings → Environment Variables*.
+3. Deploy, then add `https://your-app.vercel.app/*` to the API key's website restrictions.
+
+**Netlify**
+1. New site from Git → build command `npm run build`, publish directory `dist`.
+2. Add both variables under *Site configuration → Environment variables*, then redeploy.
+
+**GitHub Pages (included and ready)**
+
+The workflow in `.github/workflows/deploy.yml` builds and deploys the site on every push to `main`. The build uses relative paths, so it works under any repository name.
+
+1. Create an **empty** repository on GitHub. Don't add a README, `.gitignore` or license.
+2. Push this project:
+   ```bash
+   git remote add origin https://github.com/<your-username>/<repo-name>.git
+   git push -u origin main
+   ```
+3. In the repository, open **Settings → Secrets and variables → Actions → New repository secret** and add:
+   - `VITE_GOOGLE_API_KEY`
+   - `VITE_DRIVE_FOLDER_ID`
+4. Open **Settings → Pages** and set **Source** to **GitHub Actions**.
+5. Open the **Actions** tab, select **Deploy to GitHub Pages**, and click **Run workflow** (or push any commit).
+6. When it finishes, the site is live at `https://<your-username>.github.io/<repo-name>/`.
+7. In Google Cloud Console, add `https://<your-username>.github.io/*` to the API key's website restrictions.
+
+The secrets are only used during the build. The API key still ends up in the public JavaScript, as it does on any static host, which is why the key restrictions above matter.
+
+**Any web server (Nginx, Apache, IIS, S3, Firebase Hosting)**: upload the contents of `dist/`. The app uses no client-side routes, so you don't need rewrite rules.
+
+## How images are loaded
+
+| Where | URL used | Why |
+|---|---|---|
+| Gallery and collage | Drive `thumbnailLink` resized to `=s640` (falls back to `drive.google.com/thumbnail`) | Small, fast, no original downloads |
+| Lightbox and slideshow | `lh3.googleusercontent.com/d/<id>=w2400` (with fallbacks) | High resolution, loaded only when opened |
+| Download button | `drive.google.com/uc?export=download&id=<id>` | Original file |
+| Open in Drive | the file's `webViewLink` | Drive's own viewer |
+
+If every URL for an image fails, the app shows `public/placeholder.svg`.
+
+## Troubleshooting
+
+| Message | Fix |
+|---|---|
+| "Google Drive is not configured yet" | Create `.env` with both variables and restart `npm run dev`. |
+| "The Google API key is invalid" | Check for typos or extra spaces in `VITE_GOOGLE_API_KEY`. |
+| "The Google Drive API is not enabled…" | Enable the Drive API in the same Cloud project as the key. |
+| "This website's address is not allowed…" | Add the current origin (for example `http://localhost:5173/*`) to the key's website restrictions. |
+| "The Drive folder could not be found" | Check the folder ID and that sharing is set to *Anyone with the link*. |
+| Gallery is empty | The folder has no images directly inside it (subfolders are not scanned). |
+
+## Customising
+
+- **Social links**: edit `SOCIAL_LINKS` in `src/components/Footer.jsx`.
+- **Colours and fonts**: edit the `@theme` block in `src/index.css`.
+- **Batch size and slideshow speed**: `PAGE_SIZE` in `Gallery.jsx`, `SLIDE_DURATION` in `Slideshow.jsx`.
