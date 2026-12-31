@@ -9,7 +9,12 @@ A premium, light-themed photo gallery built with **React + Vite + Tailwind CSS v
 - Recently added carousel
 - Instant filename search with no extra API calls (press `/` to focus it)
 - Newest/oldest sort and a "Surprise me" random photo
-- Fullscreen lightbox: arrow keys, `Esc`, swipe on mobile, date, download and "Open in Drive" links, high-resolution loading with a blurred preview
+- Fullscreen lightbox: arrow keys, `Esc`, swipe on mobile, download and "Open in Drive" links, high-resolution loading with a blurred preview
+  - Zoom with the mouse wheel, trackpad pinch, double-click/double-tap, two-finger pinch or the `+` / `−` / `0` keys, and drag to pan
+  - Thumbnail strip for jumping between photos
+  - Details panel (`I`): file name, date taken, upload date, dimensions, file size and type, camera
+- Favorites: heart any photo (in the gallery, or `F` in the viewer). Favorites are saved in the visitor's browser and shown in a Favorites tab, with a counter in the navbar.
+- Share links: "Copy link" in the viewer gives a URL like `…/?photo=<id>` that opens the site straight to that photo. On phones it opens the native share sheet.
 - Fullscreen slideshow: autoplay that waits for each image to load, Ken Burns effect, `Space` to pause, `F` for fullscreen
 - Loading, empty, "no results", "not configured" and error states, with a Retry button and clear explanations of common API errors
 - Performance: the gallery uses small thumbnails, full-size images load only in the viewer, rendering is paginated (30 at a time), images use native lazy loading, cards are memoized, and the viewer and slideshow code load on demand

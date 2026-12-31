@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowUpDown, LoaderCircle, Play, Shuffle } from 'lucide-react';
+import { ArrowUpDown, Heart, Images, LoaderCircle, Play, Shuffle } from 'lucide-react';
 import PhotoCard from './PhotoCard.jsx';
 import SearchBar from './SearchBar.jsx';
 import LoadingSkeleton from './LoadingSkeleton.jsx';
-import { EmptyState, ErrorState, NoResultsState, UnconfiguredState } from './StatusStates.jsx';
+import { EmptyState, ErrorState, NoFavoritesState, NoResultsState, UnconfiguredState } from './StatusStates.jsx';
 import useInfiniteScroll from '../hooks/useInfiniteScroll.js';
 import { formatCount } from '../utils/imageHelpers.js';
 
@@ -62,6 +62,11 @@ export default function Gallery({
   onSlideshow,
   onSurprise,
   searchRef,
+  view,
+  onViewChange,
+  favoritesCount,
+  favoriteIds,
+  onToggleFavorite,
 }) {
   const columnCount = useColumnCount();
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
@@ -101,6 +106,8 @@ export default function Gallery({
     content = <ErrorState error={error} onRetry={onRetry} />;
   } else if (totalCount === 0) {
     content = <EmptyState />;
+  } else if (view === 'favorites' && favoritesCount === 0) {
+    content = <NoFavoritesState onBrowseAll={() => onViewChange('all')} />;
   } else if (photos.length === 0) {
     content = <NoResultsState query={query} onClear={() => onQueryChange('')} />;
   } else {
@@ -117,7 +124,14 @@ export default function Gallery({
                   viewport={{ once: true, margin: '0px 0px -40px 0px' }}
                   transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
                 >
-                  <PhotoCard photo={photo} index={index} onOpen={onOpen} priority={index < columnCount} />
+                  <PhotoCard
+                    photo={photo}
+                    index={index}
+                    onOpen={onOpen}
+                    priority={index < columnCount}
+                    isFavorite={favoriteIds.has(photo.id)}
+                    onToggleFavorite={onToggleFavorite}
+                  />
                 </motion.div>
               ))}
             </div>
@@ -175,6 +189,34 @@ export default function Gallery({
             </div>
           </div>
         </motion.div>
+
+        {isReady && totalCount > 0 && (
+          <div className="mb-8 inline-flex rounded-full border border-line bg-paper p-1 shadow-soft" role="tablist" aria-label="Gallery view">
+            {[
+              { key: 'all', label: 'All photos', icon: Images, count: totalCount },
+              { key: 'favorites', label: 'Favorites', icon: Heart, count: favoritesCount },
+            ].map(({ key, label, icon: Icon, count }) => {
+              const selected = view === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => onViewChange(key)}
+                  className={`relative flex cursor-pointer items-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition-colors duration-300 ${
+                    selected ? 'text-white' : 'text-muted hover:text-ink'
+                  }`}
+                >
+                  {selected && <motion.span layoutId="gallery-tab" className="absolute inset-0 rounded-full bg-ink" transition={{ type: 'spring', stiffness: 400, damping: 34 }} />}
+                  <Icon className="relative h-4 w-4" fill={key === 'favorites' && selected ? 'currentColor' : 'none'} />
+                  <span className="relative">{label}</span>
+                  <span className={`relative rounded-full px-2 py-0.5 text-xs ${selected ? 'bg-white/15' : 'bg-sand'}`}>{formatCount(count)}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {content}
       </div>

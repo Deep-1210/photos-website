@@ -107,7 +107,29 @@ export function normalizePhoto(file) {
     width: Number(file.imageMediaMetadata?.width) || null,
     height: Number(file.imageMediaMetadata?.height) || null,
     aspectRatio: computeAspectRatio(file.imageMediaMetadata),
+    size: Number(file.size) || null,
+    camera: [file.imageMediaMetadata?.cameraMake, file.imageMediaMetadata?.cameraModel]
+      .filter(Boolean)
+      .join(' ')
+      .trim() || null,
   };
+}
+
+export function formatBytes(bytes) {
+  if (!bytes) return '';
+  const units = ['B', 'KB', 'MB', 'GB'];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return `${value >= 10 || unit === 0 ? Math.round(value) : value.toFixed(1)} ${units[unit]}`;
+}
+
+/** "image/jpeg" → "JPEG" */
+export function formatImageType(mimeType = '') {
+  return mimeType.replace(/^image\//, '').replace(/^x-/, '').toUpperCase();
 }
 
 const longDateFormatter = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long', year: 'numeric' });

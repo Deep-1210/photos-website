@@ -1,4 +1,4 @@
-import { CircleAlert, FolderOpen, RefreshCw, SearchX, Settings } from 'lucide-react';
+import { CircleAlert, FolderOpen, Heart, RefreshCw, SearchX, Settings } from 'lucide-react';
 
 function StateShell({ icon: Icon, tone = 'neutral', title, children, action }) {
   const toneClass = tone === 'error' ? 'bg-red-50 text-red-600' : 'bg-accent-soft text-accent';
@@ -66,6 +66,22 @@ export function NoResultsState({ query, onClear }) {
       <p>
         Nothing matches “<span className="font-medium text-ink">{query}</span>”. Try a different part of the file name.
       </p>
+    </StateShell>
+  );
+}
+
+export function NoFavoritesState({ onBrowseAll }) {
+  return (
+    <StateShell
+      icon={Heart}
+      title="No favorites yet"
+      action={
+        <button type="button" onClick={onBrowseAll} className="btn-ghost">
+          Browse all photos
+        </button>
+      }
+    >
+      <p>Tap the heart on any photo to keep it here. Favorites are saved in this browser.</p>
     </StateShell>
   );
 }

@@ -4,7 +4,7 @@ const DRIVE_FILES_ENDPOINT = 'https://www.googleapis.com/drive/v3/files';
 const PAGE_SIZE = 1000; // Drive API maximum
 const MAX_PAGES = 100; // safety cap: up to 100,000 images
 const FILE_FIELDS =
-  'nextPageToken,files(id,name,mimeType,createdTime,thumbnailLink,webViewLink,imageMediaMetadata(width,height,rotation,time))';
+  'nextPageToken,files(id,name,mimeType,createdTime,thumbnailLink,webViewLink,size,imageMediaMetadata(width,height,rotation,time,cameraMake,cameraModel))';
 
 export class DriveServiceError extends Error {
   constructor(message, { status = 0, reason = 'unknown' } = {}) {

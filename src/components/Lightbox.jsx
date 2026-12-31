@@ -1,19 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Calendar, ChevronLeft, ChevronRight, Download, ExternalLink, ImageOff, LoaderCircle, Play, X } from 'lucide-react';
-import {
-  formatCount,
-  formatDate,
-  getDownloadUrl,
-  getDriveViewUrl,
-  getFullImageSources,
-  getFullImageUrl,
-  getThumbnailUrl,
-  preloadImage,
-} from '../utils/imageHelpers.js';
-
-const SWIPE_OFFSET = 80;
-const SWIPE_VELOCITY = 500;
+import { Calendar, ChevronLeft, ChevronRight, Download, ExternalLink, Heart, Info, Link, Play, X, ZoomIn, ZoomOut } from 'lucide-react';
+import ZoomableImage from './ZoomableImage.jsx';
+import ThumbnailStrip from './ThumbnailStrip.jsx';
+import InfoPanel from './InfoPanel.jsx';
+import { formatCount, formatDate, getDownloadUrl, getDriveViewUrl, getFullImageUrl, preloadImage } from '../utils/imageHelpers.js';
+import { sharePhotoLink } from '../utils/shareHelpers.js';
 
 const slideVariants = {
   enter: (direction) => ({ opacity: 0, x: direction * 60 }),
@@ -21,57 +13,20 @@ const slideVariants = {
   exit: (direction) => ({ opacity: 0, x: direction * -60 }),
 };
 
-function ViewerImage({ photo }) {
-  const sources = useMemo(() => getFullImageSources(photo), [photo]);
-  const [sourceIndex, setSourceIndex] = useState(0);
-  const [loaded, setLoaded] = useState(false);
-  const failed = sourceIndex >= sources.length;
+const SHARE_MESSAGES = {
+  copied: 'Link copied to clipboard',
+  shared: 'Link shared',
+  failed: 'Couldn’t copy the link',
+};
 
-  return (
-    <div className="relative h-full w-full">
-      {/* Already-cached gallery thumbnail shown blurred while the high-resolution file loads. */}
-      {!loaded && !failed && (
-        <img
-          src={getThumbnailUrl(photo, 640)}
-          alt=""
-          aria-hidden="true"
-          referrerPolicy="no-referrer"
-          className="absolute inset-0 h-full w-full scale-[1.01] object-contain opacity-70 blur-lg"
-        />
-      )}
-      {!loaded && !failed && (
-        <div className="absolute inset-0 flex items-center justify-center">
-          <LoaderCircle className="h-8 w-8 animate-spin text-white/70" />
-        </div>
-      )}
-      {failed ? (
-        <div className="flex h-full w-full flex-col items-center justify-center gap-3 text-white/70">
-          <ImageOff className="h-10 w-10" strokeWidth={1.5} />
-          <p className="text-sm">This image is unavailable.</p>
-          <a href={getDriveViewUrl(photo)} target="_blank" rel="noopener noreferrer" className="text-sm text-white underline underline-offset-4">
-            Try opening it in Google Drive
-          </a>
-        </div>
-      ) : (
-        <img
-          key={sources[sourceIndex]}
-          src={sources[sourceIndex]}
-          alt={photo.title}
-          referrerPolicy="no-referrer"
-          draggable={false}
-          onLoad={() => setLoaded(true)}
-          onError={() => setSourceIndex((value) => value + 1)}
-          className={`relative h-full w-full select-none object-contain transition-opacity duration-500 ${loaded ? 'opacity-100' : 'opacity-0'}`}
-        />
-      )}
-    </div>
-  );
-}
-
-export default function Lightbox({ photos, index, onClose, onNavigate, onStartSlideshow }) {
+export default function Lightbox({ photos, index, onClose, onNavigate, onStartSlideshow, favoriteIds, onToggleFavorite, onToast }) {
   const [direction, setDirection] = useState(0);
+  const [infoOpen, setInfoOpen] = useState(() => typeof window !== 'undefined' && window.innerWidth >= 1280);
+  const [zoomed, setZoomed] = useState(false);
+  const zoomRef = useRef(null);
   const total = photos.length;
   const photo = photos[index];
+  const isFavorite = photo ? favoriteIds.has(photo.id) : false;
 
   const go = useCallback(
     (delta) => {
@@ -82,15 +37,63 @@ export default function Lightbox({ photos, index, onClose, onNavigate, onStartSl
     [index, total, onNavigate],
   );
 
+  const jumpTo = useCallback(
+    (target) => {
+      if (target === index) return;
+      setDirection(target > index ? 1 : -1);
+      onNavigate(target);
+    },
+    [index, onNavigate],
+  );
+
+  const toggleFavorite = useCallback(() => {
+    if (!photo) return;
+    onToast(isFavorite ? 'Removed from favorites' : 'Added to favorites');
+    onToggleFavorite(photo.id);
+  }, [photo, isFavorite, onToggleFavorite, onToast]);
+
+  const share = useCallback(async () => {
+    if (!photo) return;
+    const result = await sharePhotoLink(photo);
+    if (SHARE_MESSAGES[result]) onToast(SHARE_MESSAGES[result]);
+  }, [photo, onToast]);
+
   useEffect(() => {
     const handleKey = (event) => {
-      if (event.key === 'ArrowRight') go(1);
-      else if (event.key === 'ArrowLeft') go(-1);
-      else if (event.key === 'Escape') onClose();
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      switch (event.key) {
+        case 'ArrowRight':
+          go(1);
+          break;
+        case 'ArrowLeft':
+          go(-1);
+          break;
+        case 'Escape':
+          if (zoomRef.current?.isZoomed()) zoomRef.current.reset();
+          else onClose();
+          break;
+        case '+':
+        case '=':
+          zoomRef.current?.zoomIn();
+          break;
+        case '-':
+          zoomRef.current?.zoomOut();
+          break;
+        case '0':
+          zoomRef.current?.reset();
+          break;
+        case 'i':
+          setInfoOpen((open) => !open);
+          break;
+        case 'f':
+          toggleFavorite();
+          break;
+        default:
+      }
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [go, onClose]);
+  }, [go, onClose, toggleFavorite]);
 
   useEffect(() => {
     const previous = document.body.style.overflow;
@@ -120,8 +123,8 @@ export default function Lightbox({ photos, index, onClose, onNavigate, onStartSl
       transition={{ duration: 0.25 }}
       className="fixed inset-0 z-50 flex flex-col bg-stone-950/[0.97] text-white backdrop-blur-sm"
     >
-      <header className="flex items-center justify-between gap-4 px-3 py-3 sm:px-5">
-        <div className="min-w-0 pl-2">
+      <header className="flex items-center justify-between gap-3 px-3 py-3 sm:px-5">
+        <div className="min-w-0 pl-1 sm:pl-2">
           <p className="truncate text-sm font-medium sm:text-base" title={photo.name}>
             {photo.name}
           </p>
@@ -130,23 +133,64 @@ export default function Lightbox({ photos, index, onClose, onNavigate, onStartSl
               {formatCount(index + 1)} / {formatCount(total)}
             </span>
             {photo.displayDate && (
-              <span className="flex items-center gap-1">
+              <span className="hidden items-center gap-1 sm:flex">
                 <Calendar className="h-3 w-3" />
                 {formatDate(photo.displayDate)}
               </span>
             )}
           </p>
         </div>
-        <div className="flex shrink-0 items-center gap-1">
+
+        <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
+          <button
+            type="button"
+            onClick={toggleFavorite}
+            className={`icon-btn-dark ${isFavorite ? 'text-rose-400 hover:text-rose-300' : ''}`}
+            aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+            aria-pressed={isFavorite}
+            title={isFavorite ? 'Remove from favorites (F)' : 'Add to favorites (F)'}
+          >
+            <motion.span key={String(isFavorite)} initial={{ scale: 0.6 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 500, damping: 15 }}>
+              <Heart className="h-4.5 w-4.5" fill={isFavorite ? 'currentColor' : 'none'} />
+            </motion.span>
+          </button>
+          <button type="button" onClick={share} className="icon-btn-dark" aria-label="Copy link to this photo" title="Copy link">
+            <Link className="h-4.5 w-4.5" />
+          </button>
+          <span className="mx-1 hidden h-5 w-px bg-white/15 md:block" />
+          <button type="button" onClick={() => zoomRef.current?.zoomOut()} disabled={!zoomed} className="icon-btn-dark hidden disabled:opacity-35 md:inline-flex" aria-label="Zoom out" title="Zoom out (−)">
+            <ZoomOut className="h-4.5 w-4.5" />
+          </button>
+          <button type="button" onClick={() => zoomRef.current?.zoomIn()} className="icon-btn-dark hidden md:inline-flex" aria-label="Zoom in" title="Zoom in (+)">
+            <ZoomIn className="h-4.5 w-4.5" />
+          </button>
+          <span className="mx-1 hidden h-5 w-px bg-white/15 md:block" />
+          <button
+            type="button"
+            onClick={() => setInfoOpen((open) => !open)}
+            className={`icon-btn-dark ${infoOpen ? 'bg-white/15 text-white' : ''}`}
+            aria-label="Photo details"
+            aria-pressed={infoOpen}
+            title="Details (I)"
+          >
+            <Info className="h-4.5 w-4.5" />
+          </button>
           {total > 1 && (
-            <button type="button" onClick={() => onStartSlideshow(index)} className="icon-btn-dark" aria-label="Start slideshow" title="Slideshow">
+            <button type="button" onClick={() => onStartSlideshow(index)} className="icon-btn-dark hidden sm:inline-flex" aria-label="Start slideshow" title="Slideshow">
               <Play className="h-4.5 w-4.5" />
             </button>
           )}
           <a href={getDownloadUrl(photo)} target="_blank" rel="noopener noreferrer" className="icon-btn-dark" aria-label="Download image" title="Download">
             <Download className="h-4.5 w-4.5" />
           </a>
-          <a href={getDriveViewUrl(photo)} target="_blank" rel="noopener noreferrer" className="icon-btn-dark" aria-label="Open in Google Drive" title="Open in Google Drive">
+          <a
+            href={getDriveViewUrl(photo)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="icon-btn-dark hidden sm:inline-flex"
+            aria-label="Open in Google Drive"
+            title="Open in Google Drive"
+          >
             <ExternalLink className="h-4.5 w-4.5" />
           </a>
           <button type="button" onClick={onClose} className="icon-btn-dark ml-1 bg-white/10" aria-label="Close viewer" title="Close (Esc)">
@@ -155,57 +199,59 @@ export default function Lightbox({ photos, index, onClose, onNavigate, onStartSl
         </div>
       </header>
 
-      <div
-        className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden px-2 pb-4 sm:px-20 sm:pb-8"
-        onClick={(event) => {
-          if (event.target === event.currentTarget) onClose();
-        }}
-      >
-        <AnimatePresence initial={false} custom={direction} mode="popLayout">
-          <motion.div
-            key={photo.id}
-            custom={direction}
-            variants={slideVariants}
-            initial="enter"
-            animate="center"
-            exit="exit"
-            transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-            drag={total > 1 ? 'x' : false}
-            dragConstraints={{ left: 0, right: 0 }}
-            dragElastic={0.6}
-            onDragEnd={(_, { offset, velocity }) => {
-              if (offset.x < -SWIPE_OFFSET || velocity.x < -SWIPE_VELOCITY) go(1);
-              else if (offset.x > SWIPE_OFFSET || velocity.x > SWIPE_VELOCITY) go(-1);
-            }}
-            className="h-full w-full touch-pan-y"
-          >
-            <ViewerImage photo={photo} />
-          </motion.div>
-        </AnimatePresence>
+      <div className="relative flex min-h-0 flex-1">
+        <div className="relative min-w-0 flex-1 overflow-hidden px-2 pb-2 sm:px-20">
+          <AnimatePresence initial={false} custom={direction} mode="popLayout">
+            <motion.div
+              key={photo.id}
+              custom={direction}
+              variants={slideVariants}
+              initial="enter"
+              animate="center"
+              exit="exit"
+              transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+              className="h-full w-full"
+            >
+              <ZoomableImage ref={zoomRef} photo={photo} onSwipe={go} onBackdropTap={onClose} onZoomChange={setZoomed} />
+            </motion.div>
+          </AnimatePresence>
 
-        {total > 1 && (
-          <>
+          {total > 1 && !zoomed && (
+            <>
+              <button
+                type="button"
+                onClick={() => go(-1)}
+                className="absolute left-3 top-1/2 hidden h-12 w-12 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white/10 text-white backdrop-blur transition-colors hover:bg-white/20 sm:flex"
+                aria-label="Previous photo"
+              >
+                <ChevronLeft className="h-6 w-6" />
+              </button>
+              <button
+                type="button"
+                onClick={() => go(1)}
+                className="absolute right-3 top-1/2 hidden h-12 w-12 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white/10 text-white backdrop-blur transition-colors hover:bg-white/20 sm:flex"
+                aria-label="Next photo"
+              >
+                <ChevronRight className="h-6 w-6" />
+              </button>
+            </>
+          )}
+
+          {zoomed && (
             <button
               type="button"
-              onClick={() => go(-1)}
-              className="absolute left-3 top-1/2 hidden h-12 w-12 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white/10 text-white backdrop-blur transition-colors hover:bg-white/20 sm:flex"
-              aria-label="Previous photo"
+              onClick={() => zoomRef.current?.reset()}
+              className="absolute bottom-4 left-1/2 -translate-x-1/2 cursor-pointer rounded-full bg-black/60 px-4 py-2 text-xs font-medium text-white backdrop-blur transition-colors hover:bg-black/80"
             >
-              <ChevronLeft className="h-6 w-6" />
+              Reset zoom
             </button>
-            <button
-              type="button"
-              onClick={() => go(1)}
-              className="absolute right-3 top-1/2 hidden h-12 w-12 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white/10 text-white backdrop-blur transition-colors hover:bg-white/20 sm:flex"
-              aria-label="Next photo"
-            >
-              <ChevronRight className="h-6 w-6" />
-            </button>
-          </>
-        )}
+          )}
+        </div>
+
+        <AnimatePresence>{infoOpen && <InfoPanel key="info" photo={photo} onClose={() => setInfoOpen(false)} />}</AnimatePresence>
       </div>
 
-      {total > 1 && <p className="pb-4 text-center text-xs text-white/40 sm:hidden">Swipe to browse</p>}
+      <ThumbnailStrip photos={photos} index={index} onSelect={jumpTo} />
     </motion.div>
   );
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Camera, Menu, Search, X } from 'lucide-react';
+import { Camera, Heart, Menu, Search, X } from 'lucide-react';
 
 const NAV_LINKS = [
   { label: 'Home', href: '#home' },
@@ -11,7 +11,7 @@ const NAV_LINKS = [
 
 const MENU_ANIMATION_MS = 300;
 
-export default function Navbar({ onSearchClick }) {
+export default function Navbar({ onSearchClick, onFavoritesClick, favoritesCount = 0 }) {
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [active, setActive] = useState('#home');
@@ -57,14 +57,18 @@ export default function Navbar({ onSearchClick }) {
     else scroll();
   };
 
-  const handleSearch = () => {
+  // Close the mobile menu first (if open), then run the action once it has collapsed.
+  const afterMenuCloses = (action) => {
     if (menuOpen) {
       setMenuOpen(false);
-      setTimeout(onSearchClick, MENU_ANIMATION_MS + 40);
+      setTimeout(action, MENU_ANIMATION_MS + 40);
     } else {
-      onSearchClick();
+      action();
     }
   };
+
+  const handleSearch = () => afterMenuCloses(onSearchClick);
+  const handleFavorites = () => afterMenuCloses(onFavoritesClick);
 
   return (
     <header
@@ -100,6 +104,29 @@ export default function Navbar({ onSearchClick }) {
         </ul>
 
         <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={handleFavorites}
+            className="relative flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-ink transition-colors hover:bg-sand"
+            aria-label={`Favorites (${favoritesCount})`}
+            title="Favorites"
+          >
+            <Heart className={`h-5 w-5 ${favoritesCount ? 'text-rose-500' : ''}`} fill={favoritesCount ? 'currentColor' : 'none'} strokeWidth={1.8} />
+            <AnimatePresence>
+              {favoritesCount > 0 && (
+                <motion.span
+                  key={favoritesCount}
+                  initial={{ scale: 0.4, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  exit={{ scale: 0.4, opacity: 0 }}
+                  transition={{ type: 'spring', stiffness: 500, damping: 20 }}
+                  className="absolute -right-0.5 -top-0.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-ink px-1 text-[10px] font-semibold text-white"
+                >
+                  {favoritesCount > 99 ? '99+' : favoritesCount}
+                </motion.span>
+              )}
+            </AnimatePresence>
+          </button>
           <button
             type="button"
             onClick={handleSearch}
