@@ -1,12 +1,19 @@
 # Memories — Google Drive Photo Album
 
-A premium, light-themed photo gallery built with **React + Vite + Tailwind CSS v4 + Framer Motion**. It reads every image from one public Google Drive folder through the Google Drive API v3 and shows them in a masonry gallery with a lightbox, slideshow, search and more. Photos you add to the folder appear the next time the page is refreshed.
+A premium photo and video gallery (light and dark themes) built with **React + Vite + Tailwind CSS v4 + Framer Motion**. It reads every image and video from one public Google Drive folder and its subfolders through the Google Drive API v3, and shows them in a masonry gallery with albums, a lightbox, slideshow, search and more. Files you add to the folder appear the next time the page is refreshed.
 
 ## Features
 
 - Hero with a live photo collage, total photo count and latest upload date
 - Masonry gallery (2–5 columns) that keeps each photo's aspect ratio, with skeleton placeholders, infinite scroll and a "Load more" fallback
 - Recently added carousel
+- **Event albums**: each subfolder of the Drive folder becomes an album with a cover, photo/video counts and date range. Files in deeper subfolders count toward their top-level album. Album links (`…/?album=<id>`) open straight to that album.
+- **Browse by date**: the gallery is sorted by date taken (falling back to upload date), grouped under month headings, with year filter buttons
+- **Videos**: shown with a play badge and duration, and played in the viewer with Google Drive's own player (slideshows skip videos)
+- **Faster repeat visits**: the photo list is saved in the browser and shown instantly, then refreshed from Drive in the background, with a "N new photos added" notice
+- **QR codes** for the whole site, an album or a single photo, with copy and download buttons
+- **Install as an app**: web app manifest, icons, an "Install app" button (Chrome, Edge, Android), and a service worker so the site opens offline with the last saved photos
+- **Dark mode**: follows the device setting until the visitor picks one, with no white flash on load
 - Instant filename search with no extra API calls (press `/` to focus it)
 - Newest/oldest sort and a "Surprise me" random photo
 - Fullscreen lightbox: arrow keys, `Esc`, swipe on mobile, download and "Open in Drive" links, high-resolution loading with a blurred preview
@@ -22,14 +29,15 @@ A premium, light-themed photo gallery built with **React + Vite + Tailwind CSS v
 ## Project structure
 
 ```
-├── public/              favicon.svg, placeholder.svg
+├── public/              favicon.svg, placeholder.svg, manifest.webmanifest, sw.js, icons/
 ├── src/
-│   ├── components/      Navbar, Hero, RecentPhotos, Gallery, PhotoCard, FallbackImage,
-│   │                    SearchBar, LoadingSkeleton, StatusStates, Lightbox, Slideshow,
+│   ├── components/      Navbar, Hero, RecentPhotos, Albums, Gallery, PhotoCard, FallbackImage,
+│   │                    SearchBar, LoadingSkeleton, StatusStates, Lightbox, ZoomableImage,
+│   │                    VideoPlayer, ThumbnailStrip, InfoPanel, Slideshow, QrDialog, Toast,
 │   │                    About, Footer
-│   ├── services/        googleDriveService.js   (all Drive API code)
-│   ├── hooks/           useDrivePhotos.js, useInfiniteScroll.js
-│   ├── utils/           imageHelpers.js         (thumbnail/full/download URLs, formatting)
+│   ├── services/        googleDriveService.js (all Drive API code), libraryCache.js
+│   ├── hooks/           useDrivePhotos, useInfiniteScroll, useFavorites, useTheme, useInstallPrompt
+│   ├── utils/           imageHelpers.js, albumHelpers.js, shareHelpers.js
 │   ├── App.jsx, main.jsx, index.css
 ├── .env.example
 ├── index.html
@@ -55,11 +63,11 @@ Tailwind CSS v4 is set up through the `@tailwindcss/vite` plugin and the `@theme
 
 ## 2. Make the Drive folder public
 
-1. Put all the photos in **one** Google Drive folder. Images in subfolders are not included.
+1. Put the photos in **one** Google Drive folder. Loose photos go straight into the gallery. To make event albums, put each event's photos in its own subfolder (for example `Diwali 2025`); the subfolder name becomes the album name. Videos are supported too.
 2. Right-click the folder → **Share** → **General access** → **Anyone with the link** → role **Viewer** → **Done**.
 3. Open the folder and copy its ID from the URL:
    `https://drive.google.com/drive/folders/`**`1AbCdEfGhIjKlMnOpQrStUvWxYz`**
-4. Photos you add to the folder inherit its sharing, so they appear automatically. A file that was shared more strictly on its own may show as "Image unavailable".
+4. Photos and subfolders you add to the folder inherit its sharing, so they appear automatically. A file that was shared more strictly on its own may show as "Image unavailable".
 
 ## 3. Configure environment variables
 
@@ -149,7 +157,9 @@ If every URL for an image fails, the app shows `public/placeholder.svg`.
 | "The Google Drive API is not enabled…" | Enable the Drive API in the same Cloud project as the key. |
 | "This website's address is not allowed…" | Add the current origin (for example `http://localhost:5173/*`) to the key's website restrictions. |
 | "The Drive folder could not be found" | Check the folder ID and that sharing is set to *Anyone with the link*. |
-| Gallery is empty | The folder has no images directly inside it (subfolders are not scanned). |
+| Gallery is empty | The folder and its subfolders contain no images or videos, or they are shared more strictly than the folder. |
+| A video won't play | Drive may still be processing it (new uploads can take a few minutes), or the file is too large for Drive's previewer — use "Open in Google Drive". |
+| Old photos still show after deleting them | The saved copy is replaced as soon as the background refresh finishes; refresh once more. |
 
 ## Customising
 

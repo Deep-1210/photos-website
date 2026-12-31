@@ -12,7 +12,7 @@ export default function Toast({ toast }) {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.25 }}
-            className="rounded-full bg-ink/95 px-5 py-3 text-sm font-medium text-white shadow-lift ring-1 ring-white/10 backdrop-blur"
+            className="rounded-full bg-ink/95 px-5 py-3 text-sm font-medium text-canvas shadow-lift ring-1 ring-line backdrop-blur"
           >
             {toast.message}
           </motion.div>

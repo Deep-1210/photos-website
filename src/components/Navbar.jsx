@@ -1,17 +1,22 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Camera, Heart, Menu, Search, X } from 'lucide-react';
+import { Camera, Download, Heart, Menu, Moon, Search, Sun, X } from 'lucide-react';
 
-const NAV_LINKS = [
-  { label: 'Home', href: '#home' },
-  { label: 'All Photos', href: '#gallery' },
-  { label: 'Events', href: '#recent' },
-  { label: 'About', href: '#about' },
-];
+function buildNavLinks(hasAlbums) {
+  return [
+    { label: 'Home', href: '#home' },
+    { label: 'All Photos', href: '#gallery' },
+    { label: 'Events', href: hasAlbums ? '#albums' : '#recent' },
+    { label: 'About', href: '#about' },
+  ];
+}
+
+const iconButtonClass = 'relative flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-ink transition-colors hover:bg-sand';
 
 const MENU_ANIMATION_MS = 300;
 
-export default function Navbar({ onSearchClick, onFavoritesClick, favoritesCount = 0 }) {
+export default function Navbar({ onSearchClick, onFavoritesClick, favoritesCount = 0, hasAlbums = false, theme, onToggleTheme, canInstall, onInstall }) {
+  const navLinks = useMemo(() => buildNavLinks(hasAlbums), [hasAlbums]);
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [active, setActive] = useState('#home');
@@ -25,7 +30,7 @@ export default function Navbar({ onSearchClick, onFavoritesClick, favoritesCount
 
   // Highlight the section currently in view.
   useEffect(() => {
-    const sections = NAV_LINKS.map((link) => document.querySelector(link.href)).filter(Boolean);
+    const sections = navLinks.map((link) => document.querySelector(link.href)).filter(Boolean);
     if (!sections.length || typeof IntersectionObserver === 'undefined') return undefined;
     const observer = new IntersectionObserver(
       (entries) => {
@@ -36,7 +41,7 @@ export default function Navbar({ onSearchClick, onFavoritesClick, favoritesCount
     );
     sections.forEach((section) => observer.observe(section));
     return () => observer.disconnect();
-  }, []);
+  }, [navLinks]);
 
   useEffect(() => {
     if (!menuOpen) return undefined;
@@ -78,14 +83,14 @@ export default function Navbar({ onSearchClick, onFavoritesClick, favoritesCount
     >
       <nav className="mx-auto flex h-16 max-w-7xl items-center justify-between px-5 sm:px-8 lg:h-20" aria-label="Main">
         <a href="#home" className="group flex items-center gap-2.5" onClick={(event) => handleNavClick(event, '#home')}>
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-ink text-white shadow-soft transition-transform duration-300 group-hover:rotate-[-6deg]">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-ink text-canvas shadow-soft transition-transform duration-300 group-hover:rotate-[-6deg]">
             <Camera className="h-4.5 w-4.5" strokeWidth={1.8} />
           </span>
           <span className="font-display text-2xl font-semibold tracking-tight">Memories</span>
         </a>
 
         <ul className="hidden items-center gap-1 md:flex">
-          {NAV_LINKS.map((link) => (
+          {navLinks.map((link) => (
             <li key={link.href}>
               <a
                 href={link.href}
@@ -120,11 +125,35 @@ export default function Navbar({ onSearchClick, onFavoritesClick, favoritesCount
                   animate={{ scale: 1, opacity: 1 }}
                   exit={{ scale: 0.4, opacity: 0 }}
                   transition={{ type: 'spring', stiffness: 500, damping: 20 }}
-                  className="absolute -right-0.5 -top-0.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-ink px-1 text-[10px] font-semibold text-white"
+                  className="absolute -right-0.5 -top-0.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-ink px-1 text-[10px] font-semibold text-canvas"
                 >
                   {favoritesCount > 99 ? '99+' : favoritesCount}
                 </motion.span>
               )}
+            </AnimatePresence>
+          </button>
+          {canInstall && (
+            <button type="button" onClick={onInstall} className={`${iconButtonClass} hidden md:flex`} aria-label="Install app" title="Install app">
+              <Download className="h-5 w-5" strokeWidth={1.8} />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            className={iconButtonClass}
+            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
+          >
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.span
+                key={theme}
+                initial={{ rotate: -90, opacity: 0, scale: 0.6 }}
+                animate={{ rotate: 0, opacity: 1, scale: 1 }}
+                exit={{ rotate: 90, opacity: 0, scale: 0.6 }}
+                transition={{ duration: 0.25 }}
+              >
+                {theme === 'dark' ? <Sun className="h-5 w-5" strokeWidth={1.8} /> : <Moon className="h-5 w-5" strokeWidth={1.8} />}
+              </motion.span>
             </AnimatePresence>
           </button>
           <button
@@ -157,17 +186,29 @@ export default function Navbar({ onSearchClick, onFavoritesClick, favoritesCount
             className="overflow-hidden md:hidden"
           >
             <ul className="space-y-1 px-5 pb-6 pt-2">
-              {NAV_LINKS.map((link, i) => (
+              {navLinks.map((link, i) => (
                 <motion.li key={link.href} initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.05 * i }}>
                   <a
                     href={link.href}
                     onClick={(event) => handleNavClick(event, link.href)}
-                    className={`block rounded-2xl px-4 py-3 font-display text-2xl transition-colors ${active === link.href ? 'bg-sand text-ink' : 'text-stone-600 hover:bg-sand'}`}
+                    className={`block rounded-2xl px-4 py-3 font-display text-2xl transition-colors ${active === link.href ? 'bg-sand text-ink' : 'text-muted hover:bg-sand hover:text-ink'}`}
                   >
                     {link.label}
                   </a>
                 </motion.li>
               ))}
+              {canInstall && (
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => afterMenuCloses(onInstall)}
+                    className="mt-2 flex w-full cursor-pointer items-center gap-3 rounded-2xl border border-line px-4 py-3 text-left text-base font-medium text-ink hover:bg-sand"
+                  >
+                    <Download className="h-5 w-5" />
+                    Install Memories app
+                  </button>
+                </li>
+              )}
             </ul>
           </motion.div>
         )}

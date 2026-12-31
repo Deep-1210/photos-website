@@ -1,10 +1,15 @@
-import { normalizePhoto } from '../utils/imageHelpers.js';
+import { normalizeMedia } from '../utils/imageHelpers.js';
 
 const DRIVE_FILES_ENDPOINT = 'https://www.googleapis.com/drive/v3/files';
+const FOLDER_MIME = 'application/vnd.google-apps.folder';
 const PAGE_SIZE = 1000; // Drive API maximum
-const MAX_PAGES = 100; // safety cap: up to 100,000 images
+const MAX_PAGES_PER_FOLDER = 100; // up to 100,000 items per folder
+const MAX_FOLDERS = 300; // safety cap on subfolders scanned
+const MAX_DEPTH = 5; // how deep inside an album subfolders are followed
+const CONCURRENCY = 4; // albums scanned in parallel
 const FILE_FIELDS =
-  'nextPageToken,files(id,name,mimeType,createdTime,thumbnailLink,webViewLink,size,imageMediaMetadata(width,height,rotation,time,cameraMake,cameraModel))';
+  'nextPageToken,files(id,name,mimeType,createdTime,thumbnailLink,webViewLink,size,' +
+  'imageMediaMetadata(width,height,rotation,time,cameraMake,cameraModel),videoMediaMetadata(width,height,durationMillis))';
 
 export class DriveServiceError extends Error {
   constructor(message, { status = 0, reason = 'unknown' } = {}) {
@@ -29,7 +34,7 @@ export function getDriveConfig() {
 function buildQuery(folderId) {
   // Escape quotes/backslashes so the folder ID can never break out of the query string.
   const safeId = folderId.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-  return `'${safeId}' in parents and mimeType contains 'image/' and trashed = false`;
+  return `'${safeId}' in parents and trashed = false and (mimeType contains 'image/' or mimeType contains 'video/' or mimeType = '${FOLDER_MIME}')`;
 }
 
 function describeHttpError(status, payload) {
@@ -64,7 +69,7 @@ function describeHttpError(status, payload) {
   return new DriveServiceError(apiMessage || `Google Drive request failed (HTTP ${status}).`, { status, reason });
 }
 
-async function fetchPhotoPage({ apiKey, folderId, pageToken, signal }) {
+async function fetchPage({ apiKey, folderId, pageToken, signal }) {
   const params = new URLSearchParams({
     q: buildQuery(folderId),
     key: apiKey,
@@ -98,36 +103,85 @@ async function fetchPhotoPage({ apiKey, folderId, pageToken, signal }) {
   return payload;
 }
 
+/** Every image, video and subfolder directly inside one folder, following nextPageToken. */
+async function listFolder({ apiKey, folderId, signal }) {
+  const files = [];
+  let pageToken;
+  let pages = 0;
+  do {
+    const page = await fetchPage({ apiKey, folderId, pageToken, signal });
+    files.push(...page.files);
+    pageToken = page.nextPageToken;
+    pages += 1;
+  } while (pageToken && pages < MAX_PAGES_PER_FOLDER);
+  return files;
+}
+
+async function runWithConcurrency(items, limit, worker) {
+  let next = 0;
+  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const item = items[next];
+      next += 1;
+      await worker(item);
+    }
+  });
+  await Promise.all(runners);
+}
+
+const isFolder = (file) => file.mimeType === FOLDER_MIME;
+const isMedia = (file) => file.mimeType?.startsWith('image/') || file.mimeType?.startsWith('video/');
+
 /**
- * Fetch metadata for every image in the configured public folder, following nextPageToken.
- * Only metadata is downloaded here — never the image bytes.
+ * Fetch metadata for every image and video in the configured public folder.
+ * Files directly in the folder have no album; each subfolder becomes an album, and files in
+ * deeper subfolders belong to their top-level album. Only metadata is downloaded — never image bytes.
  *
  * @param {{ signal?: AbortSignal, onProgress?: (loadedCount: number) => void }} options
- * @returns {Promise<Array>} normalized photos, newest first
+ * @returns {Promise<Array>} normalized media items, newest upload first
  */
-export async function fetchAllPhotos({ signal, onProgress } = {}) {
+export async function fetchLibrary({ signal, onProgress } = {}) {
   const { apiKey, folderId, isConfigured } = getDriveConfig();
   if (!isConfigured) {
     throw new DriveServiceError('Google Drive is not configured yet. Add VITE_GOOGLE_API_KEY and VITE_DRIVE_FOLDER_ID to your .env file, then restart the dev server.', { reason: 'notConfigured' });
   }
 
-  const photos = [];
+  const media = [];
   const seen = new Set();
-  let pageToken;
-  let pages = 0;
+  const addMedia = (file, album) => {
+    if (!file?.id || seen.has(file.id) || !isMedia(file)) return;
+    seen.add(file.id);
+    media.push(normalizeMedia(file, album));
+  };
 
-  do {
-    const page = await fetchPhotoPage({ apiKey, folderId, pageToken, signal });
-    for (const file of page.files) {
-      if (!file?.id || seen.has(file.id) || !file.mimeType?.startsWith('image/')) continue;
-      seen.add(file.id);
-      photos.push(normalizePhoto(file));
+  const rootFiles = await listFolder({ apiKey, folderId, signal });
+  const albumFolders = rootFiles.filter(isFolder);
+  rootFiles.forEach((file) => addMedia(file, null));
+  onProgress?.(media.length);
+
+  let folderBudget = MAX_FOLDERS;
+  const visited = new Set([folderId]);
+
+  await runWithConcurrency(albumFolders, CONCURRENCY, async (albumFolder) => {
+    const album = { id: albumFolder.id, name: albumFolder.name };
+    const queue = [{ id: albumFolder.id, depth: 1 }];
+    while (queue.length && folderBudget > 0) {
+      const { id, depth } = queue.shift();
+      if (visited.has(id)) continue;
+      visited.add(id);
+      folderBudget -= 1;
+      const files = await listFolder({ apiKey, folderId: id, signal });
+      for (const file of files) {
+        if (isFolder(file)) {
+          if (depth < MAX_DEPTH) queue.push({ id: file.id, depth: depth + 1 });
+        } else {
+          addMedia(file, album);
+        }
+      }
+      onProgress?.(media.length);
     }
-    onProgress?.(photos.length);
-    pageToken = page.nextPageToken;
-    pages += 1;
-  } while (pageToken && pages < MAX_PAGES);
+  });
 
-  photos.sort((a, b) => (b.createdAt?.getTime() || 0) - (a.createdAt?.getTime() || 0));
-  return photos;
+  media.sort((a, b) => (b.createdAt?.getTime() || 0) - (a.createdAt?.getTime() || 0));
+  return media;
 }

@@ -1,7 +1,7 @@
 import { CircleAlert, FolderOpen, Heart, RefreshCw, SearchX, Settings } from 'lucide-react';
 
 function StateShell({ icon: Icon, tone = 'neutral', title, children, action }) {
-  const toneClass = tone === 'error' ? 'bg-red-50 text-red-600' : 'bg-accent-soft text-accent';
+  const toneClass = tone === 'error' ? 'bg-red-50 text-red-600 dark:bg-red-950/50 dark:text-red-400' : 'bg-accent-soft text-accent';
   return (
     <div className="mx-auto flex max-w-lg flex-col items-center rounded-[2rem] border border-line bg-paper px-8 py-14 text-center shadow-soft">
       <span className={`flex h-14 w-14 items-center justify-center rounded-2xl ${toneClass}`}>

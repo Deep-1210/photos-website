@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Calendar, ChevronLeft, ChevronRight, Download, ExternalLink, Heart, Info, Link, Play, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { Calendar, ChevronLeft, ChevronRight, Download, ExternalLink, Heart, Info, Link, Play, QrCode, X, ZoomIn, ZoomOut } from 'lucide-react';
 import ZoomableImage from './ZoomableImage.jsx';
+import VideoPlayer from './VideoPlayer.jsx';
 import ThumbnailStrip from './ThumbnailStrip.jsx';
 import InfoPanel from './InfoPanel.jsx';
 import { formatCount, formatDate, getDownloadUrl, getDriveViewUrl, getFullImageUrl, preloadImage } from '../utils/imageHelpers.js';
-import { sharePhotoLink } from '../utils/shareHelpers.js';
+import { getPhotoShareUrl, sharePhotoLink } from '../utils/shareHelpers.js';
 
 const slideVariants = {
   enter: (direction) => ({ opacity: 0, x: direction * 60 }),
@@ -19,7 +20,7 @@ const SHARE_MESSAGES = {
   failed: 'Couldn’t copy the link',
 };
 
-export default function Lightbox({ photos, index, onClose, onNavigate, onStartSlideshow, favoriteIds, onToggleFavorite, onToast }) {
+export default function Lightbox({ photos, index, onClose, onNavigate, onStartSlideshow, favoriteIds, onToggleFavorite, onToast, onShowQr, canSlideshow }) {
   const [direction, setDirection] = useState(0);
   const [infoOpen, setInfoOpen] = useState(() => typeof window !== 'undefined' && window.innerWidth >= 1280);
   const [zoomed, setZoomed] = useState(false);
@@ -27,6 +28,13 @@ export default function Lightbox({ photos, index, onClose, onNavigate, onStartSl
   const total = photos.length;
   const photo = photos[index];
   const isFavorite = photo ? favoriteIds.has(photo.id) : false;
+  const isVideo = Boolean(photo?.isVideo);
+  const photoId = photo?.id;
+
+  // A new photo starts unzoomed.
+  useEffect(() => {
+    setZoomed(false);
+  }, [photoId]);
 
   const go = useCallback(
     (delta) => {
@@ -106,8 +114,9 @@ export default function Lightbox({ photos, index, onClose, onNavigate, onStartSl
   // Preload neighbours so next/previous feel instant.
   useEffect(() => {
     if (total < 2) return;
-    preloadImage(getFullImageUrl(photos[(index + 1) % total]));
-    preloadImage(getFullImageUrl(photos[(index - 1 + total) % total]));
+    [photos[(index + 1) % total], photos[(index - 1 + total) % total]].forEach((neighbour) => {
+      if (!neighbour.isVideo) preloadImage(getFullImageUrl(neighbour));
+    });
   }, [index, photos, total]);
 
   if (!photo) return null;
@@ -157,13 +166,26 @@ export default function Lightbox({ photos, index, onClose, onNavigate, onStartSl
           <button type="button" onClick={share} className="icon-btn-dark" aria-label="Copy link to this photo" title="Copy link">
             <Link className="h-4.5 w-4.5" />
           </button>
-          <span className="mx-1 hidden h-5 w-px bg-white/15 md:block" />
+          <button
+            type="button"
+            onClick={() => onShowQr({ url: getPhotoShareUrl(photo), title: photo.title, subtitle: 'Opens this photo' })}
+            className="icon-btn-dark hidden sm:inline-flex"
+            aria-label="Show QR code for this photo"
+            title="QR code"
+          >
+            <QrCode className="h-4.5 w-4.5" />
+          </button>
+          {!isVideo && <span className="mx-1 hidden h-5 w-px bg-white/15 md:block" />}
+          {!isVideo && (
           <button type="button" onClick={() => zoomRef.current?.zoomOut()} disabled={!zoomed} className="icon-btn-dark hidden disabled:opacity-35 md:inline-flex" aria-label="Zoom out" title="Zoom out (−)">
             <ZoomOut className="h-4.5 w-4.5" />
           </button>
+          )}
+          {!isVideo && (
           <button type="button" onClick={() => zoomRef.current?.zoomIn()} className="icon-btn-dark hidden md:inline-flex" aria-label="Zoom in" title="Zoom in (+)">
             <ZoomIn className="h-4.5 w-4.5" />
           </button>
+          )}
           <span className="mx-1 hidden h-5 w-px bg-white/15 md:block" />
           <button
             type="button"
@@ -175,8 +197,8 @@ export default function Lightbox({ photos, index, onClose, onNavigate, onStartSl
           >
             <Info className="h-4.5 w-4.5" />
           </button>
-          {total > 1 && (
-            <button type="button" onClick={() => onStartSlideshow(index)} className="icon-btn-dark hidden sm:inline-flex" aria-label="Start slideshow" title="Slideshow">
+          {canSlideshow && (
+            <button type="button" onClick={() => onStartSlideshow(photo.id)} className="icon-btn-dark hidden sm:inline-flex" aria-label="Start slideshow" title="Slideshow">
               <Play className="h-4.5 w-4.5" />
             </button>
           )}
@@ -212,7 +234,11 @@ export default function Lightbox({ photos, index, onClose, onNavigate, onStartSl
               transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
               className="h-full w-full"
             >
-              <ZoomableImage ref={zoomRef} photo={photo} onSwipe={go} onBackdropTap={onClose} onZoomChange={setZoomed} />
+              {isVideo ? (
+                <VideoPlayer photo={photo} />
+              ) : (
+                <ZoomableImage ref={zoomRef} photo={photo} onSwipe={go} onBackdropTap={onClose} onZoomChange={setZoomed} />
+              )}
             </motion.div>
           </AnimatePresence>
 

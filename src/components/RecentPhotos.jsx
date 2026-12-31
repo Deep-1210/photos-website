@@ -1,8 +1,8 @@
 import { useRef } from 'react';
 import { motion } from 'framer-motion';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Play } from 'lucide-react';
 import FallbackImage from './FallbackImage.jsx';
-import { formatDate, getThumbnailSources } from '../utils/imageHelpers.js';
+import { formatDate, formatDuration, getThumbnailSources } from '../utils/imageHelpers.js';
 
 export default function RecentPhotos({ photos, status, onOpen }) {
   const trackRef = useRef(null);
@@ -50,6 +50,12 @@ export default function RecentPhotos({ photos, status, onOpen }) {
                 >
                   <FallbackImage sources={getThumbnailSources(photo, 640)} alt={photo.title} className="h-full w-full object-cover transition-transform duration-[1.1s] ease-out group-hover:scale-105" />
                   <span className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/65 via-black/5 to-transparent" />
+                  {photo.isVideo && (
+                    <span className="pointer-events-none absolute left-3 top-3 flex items-center gap-1 rounded-full bg-black/55 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-md">
+                      <Play className="h-3 w-3" fill="currentColor" />
+                      {formatDuration(photo.duration) || 'Video'}
+                    </span>
+                  )}
                   <span className="pointer-events-none absolute inset-x-0 bottom-0 p-5 text-left">
                     <span className="block truncate text-sm font-medium text-white">{photo.title}</span>
                     {photo.createdAt && <span className="mt-1 block text-xs text-white/75">Added {formatDate(photo.createdAt, { short: true })}</span>}

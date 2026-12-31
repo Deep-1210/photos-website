@@ -41,8 +41,10 @@ function CollageTile({ photo, className, delay, onOpen }) {
 export default function Hero({ photos, status, onExplore, onSurprise, onOpenPhoto }) {
   const total = photos.length;
   const isLoading = status === 'loading';
-  const collagePhotos = useMemo(() => photos.slice(0, 6), [photos]);
-  const showCollageSkeleton = isLoading || (status === 'success' && total > 0);
+  const images = useMemo(() => photos.filter((photo) => !photo.isVideo), [photos]);
+  const videoCount = total - images.length;
+  const collagePhotos = useMemo(() => images.slice(0, 6), [images]);
+  const showCollageSkeleton = isLoading || (status === 'success' && images.length > 0);
   const latestDate = photos[0]?.createdAt;
 
   return (
@@ -102,11 +104,17 @@ export default function Hero({ photos, status, onExplore, onSurprise, onOpenPhot
             <div>
               <dt className="text-xs uppercase tracking-[0.18em] text-muted">Photographs</dt>
               <dd className="mt-1 font-display text-4xl font-semibold text-ink">
-                {isLoading ? <span className="skeleton inline-block h-9 w-20 rounded-lg align-middle" /> : status === 'success' ? formatCount(total) : '—'}
+                {isLoading ? <span className="skeleton inline-block h-9 w-20 rounded-lg align-middle" /> : status === 'success' ? formatCount(images.length) : '—'}
               </dd>
             </div>
-            {latestDate && (
+            {videoCount > 0 && (
               <div className="border-l border-line pl-8">
+                <dt className="text-xs uppercase tracking-[0.18em] text-muted">Videos</dt>
+                <dd className="mt-1 font-display text-4xl font-semibold text-ink">{formatCount(videoCount)}</dd>
+              </div>
+            )}
+            {latestDate && (
+              <div className="hidden border-l border-line pl-8 sm:block">
                 <dt className="text-xs uppercase tracking-[0.18em] text-muted">Latest upload</dt>
                 <dd className="mt-2 text-base font-medium text-ink">{formatDate(latestDate)}</dd>
               </div>
@@ -137,7 +145,7 @@ export default function Hero({ photos, status, onExplore, onSurprise, onOpenPhot
           ) : (
             <div className="flex aspect-[4/3] items-center justify-center rounded-[2rem] border border-line bg-paper shadow-soft">
               <div className="text-center">
-                <p className="font-display text-3xl italic text-stone-400">Memories await</p>
+                <p className="font-display text-3xl italic text-muted">Memories await</p>
                 <p className="mt-2 text-sm text-muted">Photos from the Drive folder will appear here.</p>
               </div>
             </div>

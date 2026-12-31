@@ -1,29 +1,51 @@
-import { useCallback, useEffect, useState } from 'react';
-import { fetchAllPhotos, getDriveConfig } from '../services/googleDriveService.js';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { fetchLibrary, getDriveConfig } from '../services/googleDriveService.js';
+import { librarySignature, loadCachedLibrary, saveCachedLibrary } from '../services/libraryCache.js';
+
+function initialState() {
+  const { isConfigured, folderId } = getDriveConfig();
+  if (!isConfigured) return { photos: [], status: 'unconfigured' };
+  const cached = loadCachedLibrary(folderId);
+  return cached?.photos.length ? { photos: cached.photos, status: 'success' } : { photos: [], status: 'loading' };
+}
 
 /**
- * Loads all photo metadata from the configured Google Drive folder.
- * Runs on every page load, so newly added Drive images appear after a refresh.
+ * Loads all photo and video metadata from the configured Google Drive folder.
+ * A saved copy (if any) is shown immediately, then Drive is checked on every page load,
+ * so newly added files appear after a refresh.
  */
 export default function useDrivePhotos() {
-  const [photos, setPhotos] = useState([]);
-  const [status, setStatus] = useState(() => (getDriveConfig().isConfigured ? 'loading' : 'unconfigured'));
+  const [initial] = useState(initialState);
+  const [photos, setPhotos] = useState(initial.photos);
+  const [status, setStatus] = useState(initial.status);
   const [error, setError] = useState(null);
   const [loadedCount, setLoadedCount] = useState(0);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [refreshError, setRefreshError] = useState(null);
+  const [update, setUpdate] = useState(null); // { id, added } after a background refresh
   const [attempt, setAttempt] = useState(0);
+  const photosRef = useRef(photos);
 
   useEffect(() => {
-    if (!getDriveConfig().isConfigured) {
+    photosRef.current = photos;
+  }, [photos]);
+
+  useEffect(() => {
+    const { isConfigured, folderId } = getDriveConfig();
+    if (!isConfigured) {
       setStatus('unconfigured');
       return undefined;
     }
 
     const controller = new AbortController();
-    setStatus('loading');
+    const hasData = photosRef.current.length > 0;
+    if (hasData) setIsRefreshing(true);
+    else setStatus('loading');
     setError(null);
+    setRefreshError(null);
     setLoadedCount(0);
 
-    fetchAllPhotos({
+    fetchLibrary({
       signal: controller.signal,
       onProgress: (count) => {
         if (!controller.signal.aborted) setLoadedCount(count);
@@ -31,13 +53,29 @@ export default function useDrivePhotos() {
     })
       .then((result) => {
         if (controller.signal.aborted) return;
-        setPhotos(result);
+        const previous = photosRef.current;
+        // Only swap the list if something changed, so the gallery doesn't reload for nothing.
+        if (librarySignature(result) !== librarySignature(previous)) {
+          if (hasData) {
+            const known = new Set(previous.map((photo) => photo.id));
+            setUpdate({ id: Date.now(), added: result.filter((photo) => !known.has(photo.id)).length });
+          }
+          setPhotos(result);
+        }
         setStatus('success');
+        saveCachedLibrary(folderId, result);
       })
       .catch((err) => {
         if (controller.signal.aborted || err.name === 'AbortError') return;
-        setError(err);
-        setStatus('error');
+        if (hasData) {
+          setRefreshError(err);
+        } else {
+          setError(err);
+          setStatus('error');
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setIsRefreshing(false);
       });
 
     return () => controller.abort();
@@ -45,5 +83,5 @@ export default function useDrivePhotos() {
 
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
 
-  return { photos, status, error, loadedCount, retry };
+  return { photos, status, error, loadedCount, retry, isRefreshing, refreshError, update };
 }

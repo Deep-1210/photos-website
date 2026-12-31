@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowUpDown, Heart, Images, LoaderCircle, Play, Shuffle } from 'lucide-react';
+import { ArrowLeft, ArrowUpDown, Heart, Images, LoaderCircle, Play, QrCode, Shuffle } from 'lucide-react';
 import PhotoCard from './PhotoCard.jsx';
 import SearchBar from './SearchBar.jsx';
 import LoadingSkeleton from './LoadingSkeleton.jsx';
 import { EmptyState, ErrorState, NoFavoritesState, NoResultsState, UnconfiguredState } from './StatusStates.jsx';
 import useInfiniteScroll from '../hooks/useInfiniteScroll.js';
-import { formatCount } from '../utils/imageHelpers.js';
+import { formatCount, formatMediaCount, getMonthKey, getMonthLabel } from '../utils/imageHelpers.js';
+import { formatDateRange } from '../utils/albumHelpers.js';
 
 const PAGE_SIZE = 30;
 const FALLBACK_RATIO = 0.8;
@@ -35,24 +36,56 @@ function useColumnCount() {
   return count;
 }
 
-/** Place each photo in the currently shortest column; stable as more photos are appended. */
-function distributeIntoColumns(photos, columnCount) {
+/** Place each item in the currently shortest column; stable as more items are appended. */
+function distributeIntoColumns(items, columnCount) {
   const columns = Array.from({ length: columnCount }, () => ({ items: [], height: 0 }));
-  photos.forEach((photo, index) => {
+  items.forEach((item) => {
     let target = columns[0];
     for (const column of columns) if (column.height < target.height) target = column;
-    target.items.push({ photo, index });
-    target.height += 1 / (photo.aspectRatio || FALLBACK_RATIO);
+    target.items.push(item);
+    target.height += 1 / (item.photo.aspectRatio || FALLBACK_RATIO);
   });
   return columns;
 }
 
+/** Split the (already date-sorted) visible photos into consecutive month groups. */
+function groupByMonth(photos) {
+  const groups = [];
+  let current = null;
+  photos.forEach((photo, index) => {
+    const key = getMonthKey(photo);
+    if (!current || current.key !== key) {
+      current = { key, label: getMonthLabel(photo), items: [] };
+      groups.push(current);
+    }
+    current.items.push({ photo, index });
+  });
+  return groups;
+}
+
+function Chip({ selected, onClick, children }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={selected}
+      className={`shrink-0 cursor-pointer rounded-full border px-4 py-1.5 text-sm font-medium transition-all duration-300 ${
+        selected ? 'border-ink bg-ink text-canvas' : 'border-line bg-paper text-muted hover:border-muted hover:text-ink'
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
 export default function Gallery({
   photos,
-  totalCount,
+  libraryCount,
+  scopeCount,
   status,
   error,
   loadedCount,
+  isRefreshing,
   query,
   onQueryChange,
   sortOrder,
@@ -60,6 +93,7 @@ export default function Gallery({
   onRetry,
   onOpen,
   onSlideshow,
+  canSlideshow,
   onSurprise,
   searchRef,
   view,
@@ -67,17 +101,34 @@ export default function Gallery({
   favoritesCount,
   favoriteIds,
   onToggleFavorite,
+  album,
+  onClearAlbum,
+  onShareAlbum,
+  yearOptions,
+  activeYear,
+  onYearChange,
 }) {
   const columnCount = useColumnCount();
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
-  // Start from the first page whenever the result set changes (search or sort).
+  // Start from the first page whenever the result set changes (search, filters, sort).
   useEffect(() => {
     setVisibleCount(PAGE_SIZE);
   }, [photos]);
 
   const visiblePhotos = useMemo(() => photos.slice(0, visibleCount), [photos, visibleCount]);
-  const columns = useMemo(() => distributeIntoColumns(visiblePhotos, columnCount), [visiblePhotos, columnCount]);
+  const monthCounts = useMemo(() => {
+    const counts = new Map();
+    photos.forEach((photo) => {
+      const key = getMonthKey(photo);
+      counts.set(key, (counts.get(key) || 0) + 1);
+    });
+    return counts;
+  }, [photos]);
+  const groups = useMemo(
+    () => groupByMonth(visiblePhotos).map((group) => ({ ...group, columns: distributeIntoColumns(group.items, columnCount) })),
+    [visiblePhotos, columnCount],
+  );
   const hasMore = visibleCount < photos.length;
 
   const loadMore = useCallback(() => {
@@ -104,36 +155,46 @@ export default function Gallery({
     );
   } else if (status === 'error') {
     content = <ErrorState error={error} onRetry={onRetry} />;
-  } else if (totalCount === 0) {
+  } else if (libraryCount === 0) {
     content = <EmptyState />;
   } else if (view === 'favorites' && favoritesCount === 0) {
     content = <NoFavoritesState onBrowseAll={() => onViewChange('all')} />;
   } else if (photos.length === 0) {
-    content = <NoResultsState query={query} onClear={() => onQueryChange('')} />;
+    content = <NoResultsState query={query || 'these filters'} onClear={() => onQueryChange('')} />;
   } else {
     content = (
       <>
-        <div className="flex items-start gap-3 sm:gap-4">
-          {columns.map((column, colIndex) => (
-            <div key={colIndex} className="flex min-w-0 flex-1 flex-col gap-3 sm:gap-4">
-              {column.items.map(({ photo, index }) => (
-                <motion.div
-                  key={photo.id}
-                  initial={{ opacity: 0, y: 24 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, margin: '0px 0px -40px 0px' }}
-                  transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-                >
-                  <PhotoCard
-                    photo={photo}
-                    index={index}
-                    onOpen={onOpen}
-                    priority={index < columnCount}
-                    isFavorite={favoriteIds.has(photo.id)}
-                    onToggleFavorite={onToggleFavorite}
-                  />
-                </motion.div>
-              ))}
+        <div className="space-y-10">
+          {groups.map((group) => (
+            <div key={group.key}>
+              <div className="sticky top-16 z-10 -mx-4 mb-4 flex items-baseline gap-3 bg-canvas/90 px-4 py-3 backdrop-blur-md sm:-mx-8 sm:px-8 lg:top-20">
+                <h3 className="font-display text-2xl font-semibold tracking-tight">{group.label}</h3>
+                <span className="text-sm text-muted">{formatCount(monthCounts.get(group.key) || group.items.length)}</span>
+              </div>
+              <div className="flex items-start gap-3 sm:gap-4">
+                {group.columns.map((column, colIndex) => (
+                  <div key={colIndex} className="flex min-w-0 flex-1 flex-col gap-3 sm:gap-4">
+                    {column.items.map(({ photo, index }) => (
+                      <motion.div
+                        key={photo.id}
+                        initial={{ opacity: 0, y: 24 }}
+                        whileInView={{ opacity: 1, y: 0 }}
+                        viewport={{ once: true, margin: '0px 0px -40px 0px' }}
+                        transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+                      >
+                        <PhotoCard
+                          photo={photo}
+                          index={index}
+                          onOpen={onOpen}
+                          priority={index < columnCount}
+                          isFavorite={favoriteIds.has(photo.id)}
+                          onToggleFavorite={onToggleFavorite}
+                        />
+                      </motion.div>
+                    ))}
+                  </div>
+                ))}
+              </div>
             </div>
           ))}
         </div>
@@ -142,7 +203,7 @@ export default function Gallery({
 
         <div className="mt-12 flex flex-col items-center gap-4">
           <p className="text-sm text-muted">
-            Showing {formatCount(visiblePhotos.length)} of {formatCount(photos.length)} photos
+            Showing {formatCount(visiblePhotos.length)} of {formatCount(photos.length)}
           </p>
           {hasMore && (
             <button type="button" onClick={loadMore} className="btn-ghost">
@@ -154,6 +215,12 @@ export default function Gallery({
     );
   }
 
+  const subtitle = album
+    ? [formatMediaCount(album.photoCount, album.videoCount), formatDateRange(album.earliest, album.latest)].filter(Boolean).join(' · ')
+    : isReady && libraryCount > 0
+      ? `${formatCount(libraryCount)} memories, gathered in one place.`
+      : 'Every photograph, gathered in one place.';
+
   return (
     <section id="gallery" className="scroll-mt-20 py-16 sm:py-24">
       <div className="mx-auto max-w-[96rem] px-4 sm:px-8">
@@ -162,27 +229,46 @@ export default function Gallery({
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
           transition={{ duration: 0.7 }}
-          className="mb-10 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between"
+          className="mb-8 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between"
         >
-          <div>
-            <p className="eyebrow">The Gallery</p>
-            <h2 className="mt-3 font-display text-4xl font-semibold tracking-tight sm:text-5xl">All Photos</h2>
-            <p className="mt-3 max-w-md text-muted">
-              {isReady && totalCount > 0 ? `${formatCount(totalCount)} photographs, gathered in one place.` : 'Every photograph, gathered in one place.'}
+          <div className="min-w-0">
+            {album ? (
+              <button type="button" onClick={onClearAlbum} className="group inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.22em] text-accent">
+                <ArrowLeft className="h-3.5 w-3.5 transition-transform group-hover:-translate-x-0.5" />
+                All photos
+              </button>
+            ) : (
+              <p className="eyebrow">The Gallery</p>
+            )}
+            <h2 className="mt-3 truncate font-display text-4xl font-semibold tracking-tight sm:text-5xl">{album ? album.name : 'All Photos'}</h2>
+            <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-muted">
+              <span>{subtitle}</span>
+              {isRefreshing && (
+                <span className="inline-flex items-center gap-1.5 text-xs">
+                  <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                  Checking for new photos…
+                </span>
+              )}
             </p>
           </div>
 
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <SearchBar ref={searchRef} value={query} onChange={onQueryChange} resultCount={resultLabel} />
             <div className="flex gap-2">
-              <button type="button" onClick={onToggleSort} disabled={!isReady || !totalCount} className="btn-ghost h-12 flex-1 sm:flex-none" title="Change sort order">
+              <button type="button" onClick={onToggleSort} disabled={!isReady || !libraryCount} className="btn-ghost h-12 flex-1 sm:flex-none" title="Change sort order">
                 <ArrowUpDown className="h-4 w-4" />
                 {sortOrder === 'newest' ? 'Newest' : 'Oldest'}
               </button>
-              <button type="button" onClick={onSurprise} disabled={!isReady || !totalCount} className="btn-ghost h-12 w-12 px-0" aria-label="Surprise me with a random photo" title="Surprise me">
-                <Shuffle className="h-4 w-4" />
-              </button>
-              <button type="button" onClick={onSlideshow} disabled={!isReady || !photos.length} className="btn-primary h-12 flex-1 py-0 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none">
+              {album ? (
+                <button type="button" onClick={onShareAlbum} className="btn-ghost h-12 w-12 px-0" aria-label="Share this album" title="Share album (QR code)">
+                  <QrCode className="h-4 w-4" />
+                </button>
+              ) : (
+                <button type="button" onClick={onSurprise} disabled={!isReady || !libraryCount} className="btn-ghost h-12 w-12 px-0" aria-label="Surprise me with a random photo" title="Surprise me">
+                  <Shuffle className="h-4 w-4" />
+                </button>
+              )}
+              <button type="button" onClick={onSlideshow} disabled={!isReady || !canSlideshow} className="btn-primary h-12 flex-1 py-0 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none">
                 <Play className="h-4 w-4" fill="currentColor" />
                 Slideshow
               </button>
@@ -190,31 +276,47 @@ export default function Gallery({
           </div>
         </motion.div>
 
-        {isReady && totalCount > 0 && (
-          <div className="mb-8 inline-flex rounded-full border border-line bg-paper p-1 shadow-soft" role="tablist" aria-label="Gallery view">
-            {[
-              { key: 'all', label: 'All photos', icon: Images, count: totalCount },
-              { key: 'favorites', label: 'Favorites', icon: Heart, count: favoritesCount },
-            ].map(({ key, label, icon: Icon, count }) => {
-              const selected = view === key;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  onClick={() => onViewChange(key)}
-                  className={`relative flex cursor-pointer items-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition-colors duration-300 ${
-                    selected ? 'text-white' : 'text-muted hover:text-ink'
-                  }`}
-                >
-                  {selected && <motion.span layoutId="gallery-tab" className="absolute inset-0 rounded-full bg-ink" transition={{ type: 'spring', stiffness: 400, damping: 34 }} />}
-                  <Icon className="relative h-4 w-4" fill={key === 'favorites' && selected ? 'currentColor' : 'none'} />
-                  <span className="relative">{label}</span>
-                  <span className={`relative rounded-full px-2 py-0.5 text-xs ${selected ? 'bg-white/15' : 'bg-sand'}`}>{formatCount(count)}</span>
-                </button>
-              );
-            })}
+        {isReady && libraryCount > 0 && (
+          <div className="mb-8 flex flex-col gap-4">
+            <div className="inline-flex self-start rounded-full border border-line bg-paper p-1 shadow-soft" role="tablist" aria-label="Gallery view">
+              {[
+                { key: 'all', label: album ? 'All in album' : 'All photos', icon: Images, count: scopeCount },
+                { key: 'favorites', label: 'Favorites', icon: Heart, count: favoritesCount },
+              ].map(({ key, label, icon: Icon, count }) => {
+                const selected = view === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    onClick={() => onViewChange(key)}
+                    className={`relative flex cursor-pointer items-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition-colors duration-300 ${
+                      selected ? 'text-canvas' : 'text-muted hover:text-ink'
+                    }`}
+                  >
+                    {selected && <motion.span layoutId="gallery-tab" className="absolute inset-0 rounded-full bg-ink" transition={{ type: 'spring', stiffness: 400, damping: 34 }} />}
+                    <Icon className="relative h-4 w-4" fill={key === 'favorites' && selected ? 'currentColor' : 'none'} />
+                    <span className="relative">{label}</span>
+                    <span className={`relative rounded-full px-2 py-0.5 text-xs ${selected ? 'bg-canvas/15' : 'bg-sand'}`}>{formatCount(count)}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {yearOptions.length > 1 && (
+              <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0" role="group" aria-label="Filter by year">
+                <Chip selected={activeYear === 'all'} onClick={() => onYearChange('all')}>
+                  All years
+                </Chip>
+                {yearOptions.map(({ year, count }) => (
+                  <Chip key={year} selected={activeYear === year} onClick={() => onYearChange(year)}>
+                    {year === 'undated' ? 'Undated' : year}
+                    <span className="ml-1.5 text-xs opacity-60">{formatCount(count)}</span>
+                  </Chip>
+                ))}
+              </div>
+            )}
           </div>
         )}
 

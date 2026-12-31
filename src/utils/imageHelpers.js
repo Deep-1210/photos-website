@@ -89,31 +89,76 @@ function computeAspectRatio(metadata) {
   return rotated ? height / width : width / height;
 }
 
-/** Map a raw Drive file resource to the shape used across the UI. */
-export function normalizePhoto(file) {
+/**
+ * Map a raw Drive file resource (image or video) to the shape used across the UI.
+ * `album` is the top-level subfolder the file lives in ({ id, name }), or null for the main folder.
+ */
+export function normalizeMedia(file, album = null) {
+  const isVideo = file.mimeType?.startsWith('video/') || false;
+  const metadata = isVideo ? file.videoMediaMetadata : file.imageMediaMetadata;
   const createdAt = parseIsoDate(file.createdTime);
-  const takenAt = parseExifTime(file.imageMediaMetadata?.time);
+  const takenAt = isVideo ? null : parseExifTime(file.imageMediaMetadata?.time);
+  const title = prettifyFileName(file.name);
   return {
     id: file.id,
     name: file.name,
-    title: prettifyFileName(file.name),
-    searchText: `${file.name} ${prettifyFileName(file.name)}`.toLowerCase(),
+    title,
+    searchText: `${file.name} ${title} ${album?.name || ''}`.toLowerCase(),
     mimeType: file.mimeType,
+    isVideo,
+    duration: isVideo ? Number(file.videoMediaMetadata?.durationMillis) || null : null,
+    albumId: album?.id || null,
+    albumName: album?.name || null,
     createdAt,
     takenAt,
     displayDate: takenAt || createdAt,
     thumbnailLink: file.thumbnailLink || null,
     webViewLink: file.webViewLink || null,
-    width: Number(file.imageMediaMetadata?.width) || null,
-    height: Number(file.imageMediaMetadata?.height) || null,
-    aspectRatio: computeAspectRatio(file.imageMediaMetadata),
+    width: Number(metadata?.width) || null,
+    height: Number(metadata?.height) || null,
+    aspectRatio: computeAspectRatio(metadata),
     size: Number(file.size) || null,
-    camera: [file.imageMediaMetadata?.cameraMake, file.imageMediaMetadata?.cameraModel]
-      .filter(Boolean)
-      .join(' ')
-      .trim() || null,
+    camera: isVideo
+      ? null
+      : [file.imageMediaMetadata?.cameraMake, file.imageMediaMetadata?.cameraModel].filter(Boolean).join(' ').trim() || null,
   };
 }
+
+/** 83000 ms → "1:23" */
+export function formatDuration(ms) {
+  if (!ms) return '';
+  const totalSeconds = Math.round(ms / 1000);
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = String(totalSeconds % 60).padStart(2, '0');
+  return hours ? `${hours}:${String(minutes).padStart(2, '0')}:${seconds}` : `${minutes}:${seconds}`;
+}
+
+const monthFormatter = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });
+
+/** Grouping keys for browsing by date. */
+export function getYearKey(photo) {
+  return photo.displayDate ? String(photo.displayDate.getFullYear()) : 'undated';
+}
+
+export function getMonthKey(photo) {
+  const date = photo.displayDate;
+  return date ? `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}` : 'undated';
+}
+
+export function getMonthLabel(photo) {
+  return photo.displayDate ? monthFormatter.format(photo.displayDate) : 'Undated';
+}
+
+/** "12 photos", "1 video", "12 photos · 3 videos" */
+export function formatMediaCount(photoCount, videoCount = 0) {
+  const parts = [];
+  if (photoCount || !videoCount) parts.push(`${numberFormatterShared.format(photoCount)} ${photoCount === 1 ? 'photo' : 'photos'}`);
+  if (videoCount) parts.push(`${numberFormatterShared.format(videoCount)} ${videoCount === 1 ? 'video' : 'videos'}`);
+  return parts.join(' · ');
+}
+
+const numberFormatterShared = new Intl.NumberFormat();
 
 export function formatBytes(bytes) {
   if (!bytes) return '';
@@ -127,9 +172,14 @@ export function formatBytes(bytes) {
   return `${value >= 10 || unit === 0 ? Math.round(value) : value.toFixed(1)} ${units[unit]}`;
 }
 
-/** "image/jpeg" → "JPEG" */
+/** "image/jpeg" → "JPEG", "video/mp4" → "MP4" */
 export function formatImageType(mimeType = '') {
-  return mimeType.replace(/^image\//, '').replace(/^x-/, '').toUpperCase();
+  return mimeType.replace(/^(image|video)\//, '').replace(/^x-/, '').toUpperCase();
+}
+
+/** Drive's embeddable player for a video file. */
+export function getVideoEmbedUrl(photo) {
+  return `https://drive.google.com/file/d/${encodeURIComponent(photo.id)}/preview`;
 }
 
 const longDateFormatter = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long', year: 'numeric' });

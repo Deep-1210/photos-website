@@ -1,6 +1,6 @@
 import { memo, useMemo, useState } from 'react';
-import { Heart } from 'lucide-react';
-import { formatDate, getThumbnailSources } from '../utils/imageHelpers.js';
+import { Heart, Play } from 'lucide-react';
+import { formatDate, formatDuration, getThumbnailSources } from '../utils/imageHelpers.js';
 import FallbackImage from './FallbackImage.jsx';
 
 function PhotoCard({ photo, index, onOpen, priority = false, isFavorite = false, onToggleFavorite }) {
@@ -31,6 +31,12 @@ function PhotoCard({ photo, index, onOpen, priority = false, isFavorite = false,
           <span className="block truncate text-sm font-medium text-white">{photo.title}</span>
           {photo.displayDate && <span className="mt-0.5 block text-xs text-white/75">{formatDate(photo.displayDate, { short: true })}</span>}
         </span>
+        {photo.isVideo && (
+          <span className="pointer-events-none absolute left-2.5 top-2.5 flex items-center gap-1 rounded-full bg-black/55 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-md">
+            <Play className="h-3 w-3" fill="currentColor" />
+            {formatDuration(photo.duration) || 'Video'}
+          </span>
+        )}
       </button>
 
       {onToggleFavorite && (

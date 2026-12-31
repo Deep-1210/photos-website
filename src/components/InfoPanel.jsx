@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion';
-import { Calendar, Camera, ExternalLink, FileImage, HardDrive, Maximize2, Upload, X } from 'lucide-react';
-import { formatBytes, formatDate, formatImageType, getDriveViewUrl } from '../utils/imageHelpers.js';
+import { Calendar, Camera, Clock, ExternalLink, FileImage, FolderOpen, HardDrive, Maximize2, Upload, X } from 'lucide-react';
+import { formatBytes, formatDate, formatDuration, formatImageType, getDriveViewUrl } from '../utils/imageHelpers.js';
 
 const timeFormatter = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 
@@ -39,6 +39,16 @@ export default function InfoPanel({ photo, onClose }) {
         <Row icon={FileImage} label="File name">
           {photo.name}
         </Row>
+        {photo.albumName && (
+          <Row icon={FolderOpen} label="Album">
+            {photo.albumName}
+          </Row>
+        )}
+        {photo.isVideo && photo.duration && (
+          <Row icon={Clock} label="Duration">
+            {formatDuration(photo.duration)}
+          </Row>
+        )}
         {photo.takenAt && (
           <Row icon={Calendar} label="Date taken">
             {formatDate(photo.takenAt)} · {timeFormatter.format(photo.takenAt)}

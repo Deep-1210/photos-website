@@ -3,31 +3,57 @@ import { AnimatePresence, MotionConfig } from 'framer-motion';
 import Navbar from './components/Navbar.jsx';
 import Hero from './components/Hero.jsx';
 import RecentPhotos from './components/RecentPhotos.jsx';
+import Albums from './components/Albums.jsx';
 import Gallery from './components/Gallery.jsx';
 import About from './components/About.jsx';
 import Footer from './components/Footer.jsx';
 import Toast from './components/Toast.jsx';
 import useDrivePhotos from './hooks/useDrivePhotos.js';
 import useFavorites from './hooks/useFavorites.js';
-import { getSharedPhotoId, setSharedPhotoId } from './utils/shareHelpers.js';
+import useTheme from './hooks/useTheme.js';
+import useInstallPrompt from './hooks/useInstallPrompt.js';
+import { buildAlbums } from './utils/albumHelpers.js';
+import { getYearKey } from './utils/imageHelpers.js';
+import { buildShareUrl, getAlbumShareUrl, getUrlParam, setUrlParam } from './utils/shareHelpers.js';
 
-// Viewer and slideshow code is only downloaded when first opened.
+// Code for overlays is only downloaded when first opened.
 const Lightbox = lazy(() => import('./components/Lightbox.jsx'));
 const Slideshow = lazy(() => import('./components/Slideshow.jsx'));
+const QrDialog = lazy(() => import('./components/QrDialog.jsx'));
 
 const RECENT_COUNT = 12;
-const TOAST_MS = 2400;
+const TOAST_MS = 2600;
+
+const onlyImages = (list) => list.filter((photo) => !photo.isVideo);
+
+/** Sort by date taken (or upload date), keeping undated items at the end. */
+function sortByDate(photos, order) {
+  const direction = order === 'newest' ? -1 : 1;
+  return [...photos].sort((a, b) => {
+    const timeA = a.displayDate?.getTime();
+    const timeB = b.displayDate?.getTime();
+    if (timeA == null && timeB == null) return 0;
+    if (timeA == null) return 1;
+    if (timeB == null) return -1;
+    return (timeA - timeB) * direction;
+  });
+}
 
 export default function App() {
-  const { photos, status, error, loadedCount, retry } = useDrivePhotos();
+  const { photos, status, error, loadedCount, retry, isRefreshing, refreshError, update } = useDrivePhotos();
   const { favoriteIds, toggleFavorite } = useFavorites();
+  const { theme, toggleTheme } = useTheme();
+  const { canInstall, promptInstall } = useInstallPrompt();
+
   const [query, setQuery] = useState('');
   const [sortOrder, setSortOrder] = useState('newest');
   const [galleryView, setGalleryView] = useState('all'); // 'all' | 'favorites'
-  // The viewer and slideshow keep a snapshot of their photo list, so the open photo
-  // doesn't change if the gallery list changes underneath (e.g. un-favoriting in Favorites view).
+  const [selectedYear, setSelectedYear] = useState('all');
+  const [albumId, setAlbumId] = useState(null);
+  // Overlays keep a snapshot of their list, so the open photo doesn't change if the gallery changes underneath.
   const [viewer, setViewer] = useState(null); // { photos, index }
   const [slideshow, setSlideshow] = useState(null); // { photos, index }
+  const [qr, setQr] = useState(null); // { url, title, subtitle }
   const [toast, setToast] = useState(null);
   const searchRef = useRef(null);
   const sharedLinkHandled = useRef(false);
@@ -41,20 +67,56 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [toast]);
 
-  // `photos` arrives newest-first from the service.
-  const sortedPhotos = useMemo(() => (sortOrder === 'newest' ? photos : [...photos].reverse()), [photos, sortOrder]);
+  useEffect(() => {
+    if (update?.added > 0) showToast(`${update.added} new ${update.added === 1 ? 'photo' : 'photos'} added`);
+  }, [update, showToast]);
 
-  const favoritesCount = useMemo(() => photos.reduce((count, photo) => count + (favoriteIds.has(photo.id) ? 1 : 0), 0), [photos, favoriteIds]);
+  useEffect(() => {
+    if (refreshError) showToast('Couldn’t check for new photos — showing your saved copy');
+  }, [refreshError, showToast]);
+
+  // ---- Derived lists -------------------------------------------------------------------------
+  const albums = useMemo(() => buildAlbums(photos), [photos]);
+  const album = useMemo(() => albums.find((item) => item.id === albumId) || null, [albums, albumId]);
+  const sortedPhotos = useMemo(() => sortByDate(photos, sortOrder), [photos, sortOrder]);
+  const scopePhotos = useMemo(() => (album ? sortedPhotos.filter((photo) => photo.albumId === album.id) : sortedPhotos), [sortedPhotos, album]);
+
+  const countFavorites = (list) => list.reduce((count, photo) => count + (favoriteIds.has(photo.id) ? 1 : 0), 0);
+  const libraryFavoritesCount = useMemo(() => countFavorites(photos), [photos, favoriteIds]); // eslint-disable-line react-hooks/exhaustive-deps
+  const scopeFavoritesCount = useMemo(() => countFavorites(scopePhotos), [scopePhotos, favoriteIds]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const viewPhotos = useMemo(
+    () => (galleryView === 'favorites' ? scopePhotos.filter((photo) => favoriteIds.has(photo.id)) : scopePhotos),
+    [scopePhotos, galleryView, favoriteIds],
+  );
+
+  const yearOptions = useMemo(() => {
+    const counts = new Map();
+    viewPhotos.forEach((photo) => {
+      const key = getYearKey(photo);
+      counts.set(key, (counts.get(key) || 0) + 1);
+    });
+    return [...counts.entries()]
+      .map(([year, count]) => ({ year, count }))
+      .sort((a, b) => (a.year === 'undated' ? 1 : b.year === 'undated' ? -1 : Number(b.year) - Number(a.year)));
+  }, [viewPhotos]);
+  const activeYear = yearOptions.some((option) => option.year === selectedYear) ? selectedYear : 'all';
 
   // Client-side filtering — no extra API requests.
   const galleryPhotos = useMemo(() => {
-    const base = galleryView === 'favorites' ? sortedPhotos.filter((photo) => favoriteIds.has(photo.id)) : sortedPhotos;
+    const byYear = activeYear === 'all' ? viewPhotos : viewPhotos.filter((photo) => getYearKey(photo) === activeYear);
     const terms = deferredQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    if (!terms.length) return base;
-    return base.filter((photo) => terms.every((term) => photo.searchText.includes(term)));
-  }, [sortedPhotos, galleryView, favoriteIds, deferredQuery]);
+    if (!terms.length) return byYear;
+    return byYear.filter((photo) => terms.every((term) => photo.searchText.includes(term)));
+  }, [viewPhotos, activeYear, deferredQuery]);
 
   const recentPhotos = useMemo(() => photos.slice(0, RECENT_COUNT), [photos]);
+  const gallerySlideshowPhotos = useMemo(() => onlyImages(galleryPhotos), [galleryPhotos]);
+
+  // ---- Navigation helpers --------------------------------------------------------------------
+  const scrollToGallery = useCallback(() => {
+    requestAnimationFrame(() => document.getElementById('gallery')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  }, []);
 
   const openFromGallery = useCallback((index) => setViewer({ photos: galleryPhotos, index }), [galleryPhotos]);
 
@@ -67,22 +129,51 @@ export default function App() {
     [photos],
   );
 
-  // Open a shared link (?photo=<id>) once the photos have loaded.
+  const openAlbum = useCallback(
+    (id) => {
+      setAlbumId(id);
+      setGalleryView('all');
+      setSelectedYear('all');
+      setQuery('');
+      scrollToGallery();
+    },
+    [scrollToGallery],
+  );
+
+  const clearAlbum = useCallback(() => {
+    setAlbumId(null);
+    setSelectedYear('all');
+  }, []);
+
+  // Open shared links (?album=<id>, ?photo=<id>) once the photos have loaded.
   useEffect(() => {
     if (status !== 'success' || sharedLinkHandled.current) return;
     sharedLinkHandled.current = true;
-    const sharedId = getSharedPhotoId();
-    if (sharedId && !openById(sharedId)) {
-      setSharedPhotoId(null);
+    const sharedAlbum = getUrlParam('album');
+    if (sharedAlbum) {
+      if (albums.some((item) => item.id === sharedAlbum)) {
+        setAlbumId(sharedAlbum);
+        scrollToGallery();
+      } else {
+        setUrlParam('album', null);
+        showToast('That album is no longer available');
+      }
+    }
+    const sharedPhoto = getUrlParam('photo');
+    if (sharedPhoto && !openById(sharedPhoto)) {
+      setUrlParam('photo', null);
       showToast('That photo is no longer available');
     }
-  }, [status, openById, showToast]);
+  }, [status, albums, openById, showToast, scrollToGallery]);
 
-  // Keep the address bar pointing at the open photo, so it can be copied or bookmarked.
+  // Keep the address bar in step with the open album and photo, so it can be copied or bookmarked.
   const openPhotoId = viewer ? viewer.photos[viewer.index]?.id : null;
   useEffect(() => {
-    if (status === 'success' && sharedLinkHandled.current) setSharedPhotoId(openPhotoId);
+    if (status === 'success' && sharedLinkHandled.current) setUrlParam('photo', openPhotoId);
   }, [openPhotoId, status]);
+  useEffect(() => {
+    if (status === 'success' && sharedLinkHandled.current) setUrlParam('album', album?.id || null);
+  }, [album, status]);
 
   const surpriseMe = useCallback(() => {
     if (!photos.length) return;
@@ -92,23 +183,22 @@ export default function App() {
   const closeViewer = useCallback(() => setViewer(null), []);
   const navigateViewer = useCallback((index) => setViewer((current) => (current ? { ...current, index } : current)), []);
 
+  // The slideshow shows photos only; videos are skipped.
   const startSlideshowFromViewer = useCallback(
-    (index) => {
-      setSlideshow({ photos: viewer?.photos || photos, index });
+    (photoId) => {
+      const list = onlyImages(viewer?.photos || photos);
+      if (!list.length) return;
+      setSlideshow({ photos: list, index: Math.max(0, list.findIndex((photo) => photo.id === photoId)) });
       setViewer(null);
     },
     [viewer, photos],
   );
 
   const startGallerySlideshow = useCallback(() => {
-    if (galleryPhotos.length) setSlideshow({ photos: galleryPhotos, index: 0 });
-  }, [galleryPhotos]);
+    if (gallerySlideshowPhotos.length) setSlideshow({ photos: gallerySlideshowPhotos, index: 0 });
+  }, [gallerySlideshowPhotos]);
 
   const closeSlideshow = useCallback(() => setSlideshow(null), []);
-
-  const scrollToGallery = useCallback(() => {
-    document.getElementById('gallery')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }, []);
 
   const focusSearch = useCallback(() => {
     scrollToGallery();
@@ -120,18 +210,44 @@ export default function App() {
     scrollToGallery();
   }, [scrollToGallery]);
 
+  const showQr = useCallback((details) => setQr(details), []);
+  const closeQr = useCallback(() => setQr(null), []);
+  const shareSite = useCallback(() => showQr({ url: buildShareUrl(), title: 'Memories', subtitle: 'Opens the photo album' }), [showQr]);
+  const shareAlbum = useCallback(() => {
+    if (album) showQr({ url: getAlbumShareUrl(album), title: album.name, subtitle: 'Opens this album' });
+  }, [album, showQr]);
+
+  const installApp = useCallback(async () => {
+    const outcome = await promptInstall();
+    if (outcome === 'accepted') showToast('Memories is installed');
+  }, [promptInstall, showToast]);
+
+  const viewerImageCount = useMemo(() => (viewer ? onlyImages(viewer.photos).length : 0), [viewer]);
+
   return (
     <MotionConfig reducedMotion="user">
-      <Navbar onSearchClick={focusSearch} onFavoritesClick={showFavorites} favoritesCount={favoritesCount} />
+      <Navbar
+        onSearchClick={focusSearch}
+        onFavoritesClick={showFavorites}
+        favoritesCount={libraryFavoritesCount}
+        hasAlbums={albums.length > 0}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        canInstall={canInstall}
+        onInstall={installApp}
+      />
       <main>
         <Hero photos={photos} status={status} onExplore={scrollToGallery} onSurprise={surpriseMe} onOpenPhoto={openById} />
         <RecentPhotos photos={recentPhotos} status={status} onOpen={openById} />
+        <Albums albums={albums} status={status} onOpenAlbum={openAlbum} />
         <Gallery
           photos={galleryPhotos}
-          totalCount={photos.length}
+          libraryCount={photos.length}
+          scopeCount={scopePhotos.length}
           status={status}
           error={error}
           loadedCount={loadedCount}
+          isRefreshing={isRefreshing}
           query={query}
           onQueryChange={setQuery}
           sortOrder={sortOrder}
@@ -139,17 +255,24 @@ export default function App() {
           onRetry={retry}
           onOpen={openFromGallery}
           onSlideshow={startGallerySlideshow}
+          canSlideshow={gallerySlideshowPhotos.length > 0}
           onSurprise={surpriseMe}
           searchRef={searchRef}
           view={galleryView}
           onViewChange={setGalleryView}
-          favoritesCount={favoritesCount}
+          favoritesCount={scopeFavoritesCount}
           favoriteIds={favoriteIds}
           onToggleFavorite={toggleFavorite}
+          album={album}
+          onClearAlbum={clearAlbum}
+          onShareAlbum={shareAlbum}
+          yearOptions={yearOptions}
+          activeYear={activeYear}
+          onYearChange={setSelectedYear}
         />
         <About photos={photos} />
       </main>
-      <Footer />
+      <Footer onShareSite={shareSite} canInstall={canInstall} onInstall={installApp} />
 
       <Suspense fallback={null}>
         <AnimatePresence>
@@ -161,17 +284,25 @@ export default function App() {
               onClose={closeViewer}
               onNavigate={navigateViewer}
               onStartSlideshow={startSlideshowFromViewer}
+              canSlideshow={viewerImageCount > 1}
               favoriteIds={favoriteIds}
               onToggleFavorite={toggleFavorite}
               onToast={showToast}
+              onShowQr={showQr}
             />
           )}
         </AnimatePresence>
+      </Suspense>
+      {/* Separate boundaries, so loading one overlay never hides another that is already open. */}
+      <Suspense fallback={null}>
         <AnimatePresence>
           {slideshow && slideshow.photos.length > 0 && (
             <Slideshow key="slideshow" photos={slideshow.photos} startIndex={slideshow.index} onClose={closeSlideshow} />
           )}
         </AnimatePresence>
+      </Suspense>
+      <Suspense fallback={null}>
+        <AnimatePresence>{qr && <QrDialog key="qr" url={qr.url} title={qr.title} subtitle={qr.subtitle} onClose={closeQr} />}</AnimatePresence>
       </Suspense>
 
       <Toast toast={toast} />

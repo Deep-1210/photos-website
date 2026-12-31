@@ -32,7 +32,7 @@ export default function About({ photos }) {
           {total > 0 && (
             <dl className="mt-10 grid grid-cols-2 gap-6 border-t border-line pt-8">
               <div>
-                <dt className="text-xs uppercase tracking-[0.18em] text-muted">Photographs</dt>
+                <dt className="text-xs uppercase tracking-[0.18em] text-muted">{photos.some((photo) => photo.isVideo) ? 'Photos & videos' : 'Photographs'}</dt>
                 <dd className="mt-1 font-display text-4xl font-semibold">{formatCount(total)}</dd>
               </div>
               {earliest && (

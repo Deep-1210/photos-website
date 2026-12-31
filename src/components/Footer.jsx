@@ -1,4 +1,4 @@
-import { ArrowUp, AtSign, Camera, Globe, Mail } from 'lucide-react';
+import { ArrowUp, AtSign, Camera, Download, Globe, Mail, QrCode } from 'lucide-react';
 
 // Replace the "#" hrefs with your real profile links.
 const SOCIAL_LINKS = [
@@ -8,7 +8,7 @@ const SOCIAL_LINKS = [
   { label: 'Email', href: '#', icon: Mail },
 ];
 
-export default function Footer() {
+export default function Footer({ onShareSite, canInstall, onInstall }) {
   const year = new Date().getFullYear();
 
   return (
@@ -16,12 +16,24 @@ export default function Footer() {
       <div className="mx-auto flex max-w-7xl flex-col gap-10 px-5 py-14 sm:px-8 md:flex-row md:items-center md:justify-between">
         <div>
           <a href="#home" className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-ink text-white">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-ink text-canvas">
               <Camera className="h-4.5 w-4.5" strokeWidth={1.8} />
             </span>
             <span className="font-display text-2xl font-semibold">Memories</span>
           </a>
           <p className="mt-3 max-w-xs text-sm text-muted">Every moment tells a story. Thank you for being part of ours.</p>
+          <div className="mt-6 flex flex-wrap gap-2">
+            <button type="button" onClick={onShareSite} className="btn-ghost py-2">
+              <QrCode className="h-4 w-4" />
+              Share this site
+            </button>
+            {canInstall && (
+              <button type="button" onClick={onInstall} className="btn-ghost py-2">
+                <Download className="h-4 w-4" />
+                Install app
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="flex flex-col gap-6 md:items-end">
@@ -32,7 +44,7 @@ export default function Footer() {
                 href={href}
                 aria-label={label}
                 title={label}
-                className="flex h-10 w-10 items-center justify-center rounded-full border border-line text-stone-500 transition-all duration-300 hover:-translate-y-0.5 hover:border-stone-300 hover:text-ink"
+                className="flex h-10 w-10 items-center justify-center rounded-full border border-line text-muted transition-all duration-300 hover:-translate-y-0.5 hover:border-muted/50 hover:text-ink"
               >
                 <Icon className="h-4 w-4" strokeWidth={1.8} />
               </a>

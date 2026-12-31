@@ -1,27 +1,28 @@
-const PHOTO_PARAM = 'photo';
-
-/** The photo ID in the current URL (?photo=<id>), if any. */
-export function getSharedPhotoId() {
-  return new URLSearchParams(window.location.search).get(PHOTO_PARAM);
+export function getUrlParam(name) {
+  return new URLSearchParams(window.location.search).get(name);
 }
 
-/** Put the open photo's ID in the address bar (or remove it) without adding history entries. */
-export function setSharedPhotoId(id) {
+/** Set (or remove) a query parameter in the address bar without adding history entries. */
+export function setUrlParam(name, value) {
   const url = new URL(window.location.href);
-  if (id) url.searchParams.set(PHOTO_PARAM, id);
-  else url.searchParams.delete(PHOTO_PARAM);
+  if (value) url.searchParams.set(name, value);
+  else url.searchParams.delete(name);
   if (url.href !== window.location.href) window.history.replaceState(window.history.state, '', url);
 }
 
-export function getPhotoShareUrl(photo) {
+/** The site's own address with only the given parameters, e.g. { photo: id } or { album: id }. */
+export function buildShareUrl(params = {}) {
   const url = new URL(window.location.href);
   url.hash = '';
   url.search = '';
-  url.searchParams.set(PHOTO_PARAM, photo.id);
+  Object.entries(params).forEach(([key, value]) => value && url.searchParams.set(key, value));
   return url.toString();
 }
 
-async function copyText(text) {
+export const getPhotoShareUrl = (photo) => buildShareUrl({ photo: photo.id });
+export const getAlbumShareUrl = (album) => buildShareUrl({ album: album.id });
+
+export async function copyText(text) {
   if (navigator.clipboard?.writeText && window.isSecureContext) {
     await navigator.clipboard.writeText(text);
     return;
@@ -39,22 +40,19 @@ async function copyText(text) {
 }
 
 /**
- * Share a link to a photo: the native share sheet on touch devices, otherwise copy to clipboard.
+ * Share a link: the native share sheet on touch devices, otherwise copy to clipboard.
  * @returns {Promise<'shared' | 'copied' | 'cancelled' | 'failed'>}
  */
-export async function sharePhotoLink(photo) {
-  const url = getPhotoShareUrl(photo);
+export async function shareLink({ url, title }) {
   const isTouch = window.matchMedia?.('(pointer: coarse)').matches;
-
   if (isTouch && navigator.share) {
     try {
-      await navigator.share({ title: photo.title, url });
+      await navigator.share({ title, url });
       return 'shared';
     } catch (error) {
       if (error?.name === 'AbortError') return 'cancelled';
     }
   }
-
   try {
     await copyText(url);
     return 'copied';
@@ -62,3 +60,5 @@ export async function sharePhotoLink(photo) {
     return 'failed';
   }
 }
+
+export const sharePhotoLink = (photo) => shareLink({ url: getPhotoShareUrl(photo), title: photo.title });
