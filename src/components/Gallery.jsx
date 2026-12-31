@@ -101,9 +101,9 @@ export default function Gallery({
   favoritesCount,
   favoriteIds,
   onToggleFavorite,
-  album,
-  onClearAlbum,
-  onShareAlbum,
+  collection, // an album or a person: { kind: 'album' | 'person', name, photoCount, videoCount, earliest, latest }
+  onClearCollection,
+  onShareCollection,
   yearOptions,
   activeYear,
   onYearChange,
@@ -215,8 +215,9 @@ export default function Gallery({
     );
   }
 
-  const subtitle = album
-    ? [formatMediaCount(album.photoCount, album.videoCount), formatDateRange(album.earliest, album.latest)].filter(Boolean).join(' · ')
+  const kindLabel = collection?.kind === 'person' ? 'person' : 'album';
+  const subtitle = collection
+    ? [formatMediaCount(collection.photoCount, collection.videoCount), formatDateRange(collection.earliest, collection.latest)].filter(Boolean).join(' · ')
     : isReady && libraryCount > 0
       ? `${formatCount(libraryCount)} memories, gathered in one place.`
       : 'Every photograph, gathered in one place.';
@@ -232,15 +233,15 @@ export default function Gallery({
           className="mb-8 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between"
         >
           <div className="min-w-0">
-            {album ? (
-              <button type="button" onClick={onClearAlbum} className="group inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.22em] text-accent">
+            {collection ? (
+              <button type="button" onClick={onClearCollection} className="group inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.22em] text-accent">
                 <ArrowLeft className="h-3.5 w-3.5 transition-transform group-hover:-translate-x-0.5" />
                 All photos
               </button>
             ) : (
               <p className="eyebrow">The Gallery</p>
             )}
-            <h2 className="mt-3 truncate font-display text-4xl font-semibold tracking-tight sm:text-5xl">{album ? album.name : 'All Photos'}</h2>
+            <h2 className="mt-3 truncate font-display text-4xl font-semibold tracking-tight sm:text-5xl">{collection ? collection.name : 'All Photos'}</h2>
             <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-muted">
               <span>{subtitle}</span>
               {isRefreshing && (
@@ -259,8 +260,8 @@ export default function Gallery({
                 <ArrowUpDown className="h-4 w-4" />
                 {sortOrder === 'newest' ? 'Newest' : 'Oldest'}
               </button>
-              {album ? (
-                <button type="button" onClick={onShareAlbum} className="btn-ghost h-12 w-12 px-0" aria-label="Share this album" title="Share album (QR code)">
+              {collection ? (
+                <button type="button" onClick={onShareCollection} className="btn-ghost h-12 w-12 px-0" aria-label={`Share this ${kindLabel}`} title={`Share ${kindLabel} (QR code)`}>
                   <QrCode className="h-4 w-4" />
                 </button>
               ) : (
@@ -280,7 +281,7 @@ export default function Gallery({
           <div className="mb-8 flex flex-col gap-4">
             <div className="inline-flex self-start rounded-full border border-line bg-paper p-1 shadow-soft" role="tablist" aria-label="Gallery view">
               {[
-                { key: 'all', label: album ? 'All in album' : 'All photos', icon: Images, count: scopeCount },
+                { key: 'all', label: collection?.kind === 'album' ? 'All in album' : 'All photos', icon: Images, count: scopeCount },
                 { key: 'favorites', label: 'Favorites', icon: Heart, count: favoritesCount },
               ].map(({ key, label, icon: Icon, count }) => {
                 const selected = view === key;

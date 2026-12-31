@@ -4,6 +4,7 @@ import Navbar from './components/Navbar.jsx';
 import Hero from './components/Hero.jsx';
 import RecentPhotos from './components/RecentPhotos.jsx';
 import Albums from './components/Albums.jsx';
+import People from './components/People.jsx';
 import Gallery from './components/Gallery.jsx';
 import About from './components/About.jsx';
 import Footer from './components/Footer.jsx';
@@ -13,8 +14,9 @@ import useFavorites from './hooks/useFavorites.js';
 import useTheme from './hooks/useTheme.js';
 import useInstallPrompt from './hooks/useInstallPrompt.js';
 import { buildAlbums } from './utils/albumHelpers.js';
+import { buildPeople } from './utils/peopleHelpers.js';
 import { getYearKey } from './utils/imageHelpers.js';
-import { buildShareUrl, getAlbumShareUrl, getUrlParam, setUrlParam } from './utils/shareHelpers.js';
+import { buildShareUrl, getUrlParam, setUrlParam } from './utils/shareHelpers.js';
 
 // Code for overlays is only downloaded when first opened.
 const Lightbox = lazy(() => import('./components/Lightbox.jsx'));
@@ -49,7 +51,8 @@ export default function App() {
   const [sortOrder, setSortOrder] = useState('newest');
   const [galleryView, setGalleryView] = useState('all'); // 'all' | 'favorites'
   const [selectedYear, setSelectedYear] = useState('all');
-  const [albumId, setAlbumId] = useState(null);
+  // The gallery can be narrowed to one album or one tagged person.
+  const [collectionRef, setCollectionRef] = useState(null); // { kind: 'album' | 'person', id }
   // Overlays keep a snapshot of their list, so the open photo doesn't change if the gallery changes underneath.
   const [viewer, setViewer] = useState(null); // { photos, index }
   const [slideshow, setSlideshow] = useState(null); // { photos, index }
@@ -77,9 +80,19 @@ export default function App() {
 
   // ---- Derived lists -------------------------------------------------------------------------
   const albums = useMemo(() => buildAlbums(photos), [photos]);
-  const album = useMemo(() => albums.find((item) => item.id === albumId) || null, [albums, albumId]);
+  const people = useMemo(() => buildPeople(photos), [photos]);
+  const collection = useMemo(() => {
+    if (!collectionRef) return null;
+    const source = collectionRef.kind === 'album' ? albums : people;
+    const match = source.find((item) => item.id === collectionRef.id);
+    return match ? { ...match, kind: collectionRef.kind } : null;
+  }, [collectionRef, albums, people]);
   const sortedPhotos = useMemo(() => sortByDate(photos, sortOrder), [photos, sortOrder]);
-  const scopePhotos = useMemo(() => (album ? sortedPhotos.filter((photo) => photo.albumId === album.id) : sortedPhotos), [sortedPhotos, album]);
+  const scopePhotos = useMemo(() => {
+    if (!collection) return sortedPhotos;
+    if (collection.kind === 'album') return sortedPhotos.filter((photo) => photo.albumId === collection.id);
+    return sortedPhotos.filter((photo) => photo.peopleKeys?.includes(collection.id));
+  }, [sortedPhotos, collection]);
 
   const countFavorites = (list) => list.reduce((count, photo) => count + (favoriteIds.has(photo.id) ? 1 : 0), 0);
   const libraryFavoritesCount = useMemo(() => countFavorites(photos), [photos, favoriteIds]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -129,9 +142,9 @@ export default function App() {
     [photos],
   );
 
-  const openAlbum = useCallback(
-    (id) => {
-      setAlbumId(id);
+  const openCollection = useCallback(
+    (kind, id) => {
+      setCollectionRef({ kind, id });
       setGalleryView('all');
       setSelectedYear('all');
       setQuery('');
@@ -139,24 +152,34 @@ export default function App() {
     },
     [scrollToGallery],
   );
+  const openAlbum = useCallback((id) => openCollection('album', id), [openCollection]);
+  const openPerson = useCallback((id) => openCollection('person', id), [openCollection]);
+  const openPersonFromViewer = useCallback(
+    (id) => {
+      setViewer(null);
+      openPerson(id);
+    },
+    [openPerson],
+  );
 
-  const clearAlbum = useCallback(() => {
-    setAlbumId(null);
+  const clearCollection = useCallback(() => {
+    setCollectionRef(null);
     setSelectedYear('all');
   }, []);
 
-  // Open shared links (?album=<id>, ?photo=<id>) once the photos have loaded.
+  // Open shared links (?album=<id>, ?person=<name>, ?photo=<id>) once the photos have loaded.
   useEffect(() => {
     if (status !== 'success' || sharedLinkHandled.current) return;
     sharedLinkHandled.current = true;
-    const sharedAlbum = getUrlParam('album');
-    if (sharedAlbum) {
-      if (albums.some((item) => item.id === sharedAlbum)) {
-        setAlbumId(sharedAlbum);
+    for (const [kind, list] of [['album', albums], ['person', people]]) {
+      const sharedId = getUrlParam(kind);
+      if (!sharedId) continue;
+      if (list.some((item) => item.id === sharedId)) {
+        setCollectionRef({ kind, id: sharedId });
         scrollToGallery();
       } else {
-        setUrlParam('album', null);
-        showToast('That album is no longer available');
+        setUrlParam(kind, null);
+        showToast(`That ${kind} is no longer available`);
       }
     }
     const sharedPhoto = getUrlParam('photo');
@@ -164,16 +187,18 @@ export default function App() {
       setUrlParam('photo', null);
       showToast('That photo is no longer available');
     }
-  }, [status, albums, openById, showToast, scrollToGallery]);
+  }, [status, albums, people, openById, showToast, scrollToGallery]);
 
-  // Keep the address bar in step with the open album and photo, so it can be copied or bookmarked.
+  // Keep the address bar in step with the open album/person and photo, so it can be copied or bookmarked.
   const openPhotoId = viewer ? viewer.photos[viewer.index]?.id : null;
   useEffect(() => {
     if (status === 'success' && sharedLinkHandled.current) setUrlParam('photo', openPhotoId);
   }, [openPhotoId, status]);
   useEffect(() => {
-    if (status === 'success' && sharedLinkHandled.current) setUrlParam('album', album?.id || null);
-  }, [album, status]);
+    if (status !== 'success' || !sharedLinkHandled.current) return;
+    setUrlParam('album', collection?.kind === 'album' ? collection.id : null);
+    setUrlParam('person', collection?.kind === 'person' ? collection.id : null);
+  }, [collection, status]);
 
   const surpriseMe = useCallback(() => {
     if (!photos.length) return;
@@ -213,9 +238,14 @@ export default function App() {
   const showQr = useCallback((details) => setQr(details), []);
   const closeQr = useCallback(() => setQr(null), []);
   const shareSite = useCallback(() => showQr({ url: buildShareUrl(), title: 'Memories', subtitle: 'Opens the photo album' }), [showQr]);
-  const shareAlbum = useCallback(() => {
-    if (album) showQr({ url: getAlbumShareUrl(album), title: album.name, subtitle: 'Opens this album' });
-  }, [album, showQr]);
+  const shareCollection = useCallback(() => {
+    if (!collection) return;
+    showQr({
+      url: buildShareUrl({ [collection.kind]: collection.id }),
+      title: collection.name,
+      subtitle: collection.kind === 'person' ? `Opens photos of ${collection.name}` : 'Opens this album',
+    });
+  }, [collection, showQr]);
 
   const installApp = useCallback(async () => {
     const outcome = await promptInstall();
@@ -231,6 +261,7 @@ export default function App() {
         onFavoritesClick={showFavorites}
         favoritesCount={libraryFavoritesCount}
         hasAlbums={albums.length > 0}
+        hasPeople={people.length > 0}
         theme={theme}
         onToggleTheme={toggleTheme}
         canInstall={canInstall}
@@ -240,6 +271,7 @@ export default function App() {
         <Hero photos={photos} status={status} onExplore={scrollToGallery} onSurprise={surpriseMe} onOpenPhoto={openById} />
         <RecentPhotos photos={recentPhotos} status={status} onOpen={openById} />
         <Albums albums={albums} status={status} onOpenAlbum={openAlbum} />
+        <People people={people} status={status} onOpenPerson={openPerson} />
         <Gallery
           photos={galleryPhotos}
           libraryCount={photos.length}
@@ -263,9 +295,9 @@ export default function App() {
           favoritesCount={scopeFavoritesCount}
           favoriteIds={favoriteIds}
           onToggleFavorite={toggleFavorite}
-          album={album}
-          onClearAlbum={clearAlbum}
-          onShareAlbum={shareAlbum}
+          collection={collection}
+          onClearCollection={clearCollection}
+          onShareCollection={shareCollection}
           yearOptions={yearOptions}
           activeYear={activeYear}
           onYearChange={setSelectedYear}
@@ -289,6 +321,7 @@ export default function App() {
               onToggleFavorite={toggleFavorite}
               onToast={showToast}
               onShowQr={showQr}
+              onOpenPerson={openPersonFromViewer}
             />
           )}
         </AnimatePresence>

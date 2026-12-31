@@ -8,7 +8,7 @@ const MAX_FOLDERS = 300; // safety cap on subfolders scanned
 const MAX_DEPTH = 5; // how deep inside an album subfolders are followed
 const CONCURRENCY = 4; // albums scanned in parallel
 const FILE_FIELDS =
-  'nextPageToken,files(id,name,mimeType,createdTime,thumbnailLink,webViewLink,size,' +
+  'nextPageToken,files(id,name,mimeType,createdTime,description,thumbnailLink,webViewLink,size,' +
   'imageMediaMetadata(width,height,rotation,time,cameraMake,cameraModel),videoMediaMetadata(width,height,durationMillis))';
 
 export class DriveServiceError extends Error {

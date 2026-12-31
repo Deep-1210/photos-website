@@ -2,7 +2,7 @@
  * Saves the photo list in localStorage so repeat visits show photos instantly,
  * while a fresh copy is fetched from Drive in the background.
  */
-const CACHE_VERSION = 3;
+const CACHE_VERSION = 4; // bump when the saved photo shape changes
 const MAX_BYTES = 4_500_000; // stay well inside the ~5 MB localStorage limit
 const THUMBNAIL_LINK_TTL_MS = 60 * 60 * 1000; // Drive thumbnail links are short-lived
 const DATE_FIELDS = ['createdAt', 'takenAt', 'displayDate'];
@@ -44,5 +44,5 @@ export function saveCachedLibrary(folderId, photos) {
 
 /** Cheap fingerprint to tell whether a fresh fetch actually changed anything. */
 export function librarySignature(photos) {
-  return photos.map((photo) => `${photo.id}:${photo.name}:${photo.albumId || ''}`).join('|');
+  return photos.map((photo) => `${photo.id}:${photo.name}:${photo.albumId || ''}:${(photo.peopleKeys || []).join(',')}`).join('|');
 }

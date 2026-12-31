@@ -1,3 +1,5 @@
+import { parsePeople, personKey } from './peopleHelpers.js';
+
 export const PLACEHOLDER_IMAGE = `${import.meta.env.BASE_URL}placeholder.svg`;
 
 const DEFAULT_THUMB_SIZE = 640;
@@ -99,11 +101,14 @@ export function normalizeMedia(file, album = null) {
   const createdAt = parseIsoDate(file.createdTime);
   const takenAt = isVideo ? null : parseExifTime(file.imageMediaMetadata?.time);
   const title = prettifyFileName(file.name);
+  const people = parsePeople(file.description);
   return {
     id: file.id,
     name: file.name,
     title,
-    searchText: `${file.name} ${title} ${album?.name || ''}`.toLowerCase(),
+    searchText: `${file.name} ${title} ${album?.name || ''} ${people.join(' ')}`.toLowerCase(),
+    people,
+    peopleKeys: people.map(personKey),
     mimeType: file.mimeType,
     isVideo,
     duration: isVideo ? Number(file.videoMediaMetadata?.durationMillis) || null : null,

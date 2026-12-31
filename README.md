@@ -8,6 +8,7 @@ A premium photo and video gallery (light and dark themes) built with **React + V
 - Masonry gallery (2–5 columns) that keeps each photo's aspect ratio, with skeleton placeholders, infinite scroll and a "Load more" fallback
 - Recently added carousel
 - **Event albums**: each subfolder of the Drive folder becomes an album with a cover, photo/video counts and date range. Files in deeper subfolders count toward their top-level album. Album links (`…/?album=<id>`) open straight to that album.
+- **People**: tag who is in a photo from Google Drive (see below). Each person gets a card in a People section; clicking it shows every photo they're tagged in. Names are searchable, clickable in the viewer's details panel, and shareable as `…/?person=<name>` links and QR codes.
 - **Browse by date**: the gallery is sorted by date taken (falling back to upload date), grouped under month headings, with year filter buttons
 - **Videos**: shown with a play badge and duration, and played in the viewer with Google Drive's own player (slideshows skip videos)
 - **Faster repeat visits**: the photo list is saved in the browser and shown instantly, then refreshed from Drive in the background, with a "N new photos added" notice
@@ -31,13 +32,13 @@ A premium photo and video gallery (light and dark themes) built with **React + V
 ```
 ├── public/              favicon.svg, placeholder.svg, manifest.webmanifest, sw.js, icons/
 ├── src/
-│   ├── components/      Navbar, Hero, RecentPhotos, Albums, Gallery, PhotoCard, FallbackImage,
+│   ├── components/      Navbar, Hero, RecentPhotos, Albums, People, Gallery, PhotoCard, FallbackImage,
 │   │                    SearchBar, LoadingSkeleton, StatusStates, Lightbox, ZoomableImage,
 │   │                    VideoPlayer, ThumbnailStrip, InfoPanel, Slideshow, QrDialog, Toast,
 │   │                    About, Footer
 │   ├── services/        googleDriveService.js (all Drive API code), libraryCache.js
 │   ├── hooks/           useDrivePhotos, useInfiniteScroll, useFavorites, useTheme, useInstallPrompt
-│   ├── utils/           imageHelpers.js, albumHelpers.js, shareHelpers.js
+│   ├── utils/           imageHelpers.js, albumHelpers.js, peopleHelpers.js, shareHelpers.js
 │   ├── App.jsx, main.jsx, index.css
 ├── .env.example
 ├── index.html
@@ -68,6 +69,24 @@ Tailwind CSS v4 is set up through the `@tailwindcss/vite` plugin and the `@theme
 3. Open the folder and copy its ID from the URL:
    `https://drive.google.com/drive/folders/`**`1AbCdEfGhIjKlMnOpQrStUvWxYz`**
 4. Photos and subfolders you add to the folder inherit its sharing, so they appear automatically. A file that was shared more strictly on its own may show as "Image unavailable".
+
+## Tagging people in photos
+
+People are tagged by hand in Google Drive, so the tags are always accurate:
+
+1. In Drive, right-click a photo → **File information** → **Details** (or select it and press `Ctrl+Alt+D` / open the ⓘ panel).
+2. In the **Description** box, add a line that starts with `People:` and list the names, separated by commas:
+   ```
+   People: Ravi, Anita Shah
+   ```
+   `Person:` and `With:` work too, and `&`, `and` or `;` can separate names. Other text in the description is ignored.
+3. Refresh the website. The People section appears as soon as one photo is tagged.
+
+Tips:
+- Capital letters don't matter (`ravi` and `Ravi` are the same person), but spelling does: `Ravi` and `Ravee` would be two people.
+- A group photo can list any number of names; it appears under each person.
+- Only people who can edit the Drive folder can change descriptions.
+- Tagging people records who appears in which photo. For office or family albums, it's good practice to ask people first.
 
 ## 3. Configure environment variables
 

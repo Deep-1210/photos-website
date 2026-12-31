@@ -20,7 +20,7 @@ const SHARE_MESSAGES = {
   failed: 'Couldn’t copy the link',
 };
 
-export default function Lightbox({ photos, index, onClose, onNavigate, onStartSlideshow, favoriteIds, onToggleFavorite, onToast, onShowQr, canSlideshow }) {
+export default function Lightbox({ photos, index, onClose, onNavigate, onStartSlideshow, favoriteIds, onToggleFavorite, onToast, onShowQr, canSlideshow, onOpenPerson }) {
   const [direction, setDirection] = useState(0);
   const [infoOpen, setInfoOpen] = useState(() => typeof window !== 'undefined' && window.innerWidth >= 1280);
   const [zoomed, setZoomed] = useState(false);
@@ -274,7 +274,7 @@ export default function Lightbox({ photos, index, onClose, onNavigate, onStartSl
           )}
         </div>
 
-        <AnimatePresence>{infoOpen && <InfoPanel key="info" photo={photo} onClose={() => setInfoOpen(false)} />}</AnimatePresence>
+        <AnimatePresence>{infoOpen && <InfoPanel key="info" photo={photo} onClose={() => setInfoOpen(false)} onOpenPerson={onOpenPerson} />}</AnimatePresence>
       </div>
 
       <ThumbnailStrip photos={photos} index={index} onSelect={jumpTo} />
