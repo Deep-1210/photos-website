@@ -5,6 +5,10 @@ import Hero from './components/Hero.jsx';
 import RecentPhotos from './components/RecentPhotos.jsx';
 import Albums from './components/Albums.jsx';
 import People from './components/People.jsx';
+import OnThisDay from './components/OnThisDay.jsx';
+import Places from './components/Places.jsx';
+import PhotoFlight from './components/PhotoFlight.jsx';
+import DownloadPanel from './components/DownloadPanel.jsx';
 import Gallery from './components/Gallery.jsx';
 import About from './components/About.jsx';
 import Footer from './components/Footer.jsx';
@@ -16,11 +20,15 @@ import useFavorites from './hooks/useFavorites.js';
 import useTheme from './hooks/useTheme.js';
 import useInstallPrompt from './hooks/useInstallPrompt.js';
 import useDriveAuth from './hooks/useDriveAuth.js';
-import { addNames, removeKey, renameKey, updateFilePeople } from './services/driveTagService.js';
+import { addNames, removeKey, renameKey, setCaption, setHidden, updateFileMeta } from './services/driveTagService.js';
+import { getDriveConfig } from './services/googleDriveService.js';
 import { runWithConcurrency } from './utils/async.js';
 import { buildAlbums } from './utils/albumHelpers.js';
 import { buildPeople, personKey, splitNames } from './utils/peopleHelpers.js';
-import { getYearKey } from './utils/imageHelpers.js';
+import { formatBytes, formatMediaCount, getYearKey } from './utils/imageHelpers.js';
+import { buildOnThisDay } from './utils/memoriesHelpers.js';
+import { canStreamToDisk, IN_MEMORY_WARNING_BYTES, pickZipDestination } from './utils/zipPicker.js';
+import { findVisibleThumb, fitRect, getViewerStage, prefersReducedMotion, rememberClickedThumb, takeClickedThumb } from './utils/flightHelpers.js';
 import { buildShareUrl, getUrlParam, setUrlParam } from './utils/shareHelpers.js';
 
 // Code for overlays is only downloaded when first opened.
@@ -34,6 +42,7 @@ const TOAST_MS = 2600;
 const SAVE_CONCURRENCY = 3; // Drive edits in flight at once
 
 const onlyImages = (list) => list.filter((photo) => !photo.isVideo);
+const zipName = (label) => `${String(label || 'Memories').replace(/[\\/:*?"<>|]+/g, '_').trim() || 'Memories'}.zip`;
 
 /** Sort by date taken (or upload date), keeping undated items at the end. */
 function sortByDate(photos, order) {
@@ -49,7 +58,7 @@ function sortByDate(photos, order) {
 }
 
 export default function App() {
-  const { photos, status, error, loadedCount, retry, isRefreshing, refreshError, update, updatePhotoPeople } = useDrivePhotos();
+  const { photos: allPhotos, tracks, status, error, loadedCount, retry, isRefreshing, refreshError, update, applyEdits } = useDrivePhotos();
   const auth = useDriveAuth();
   const { favoriteIds, toggleFavorite } = useFavorites();
   const { theme, toggleTheme } = useTheme();
@@ -70,6 +79,10 @@ export default function App() {
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState(() => new Set());
   const [dialog, setDialog] = useState(null); // editor prompt: { kind, ... }
+  const [flight, setFlight] = useState(null); // photo flying between a card and the viewer
+  const [download, setDownload] = useState(null); // zip download progress
+  const downloadAbortRef = useRef(null);
+  const clickedThumbRef = useRef(null);
   const searchRef = useRef(null);
   const sharedLinkHandled = useRef(false);
   const deferredQuery = useDeferredValue(query);
@@ -90,9 +103,21 @@ export default function App() {
     if (refreshError) showToast('Couldn’t check for new photos — showing your saved copy');
   }, [refreshError, showToast]);
 
+  // Remember which thumbnail was clicked, so the viewer can grow out of it.
+  useEffect(() => {
+    const handleClick = (event) => rememberClickedThumb(clickedThumbRef, event);
+    document.addEventListener('click', handleClick, true);
+    return () => document.removeEventListener('click', handleClick, true);
+  }, []);
+
   // ---- Derived lists -------------------------------------------------------------------------
+  const canEdit = auth.isSignedIn;
+  // Hidden photos are left out everywhere; editors can find them in the gallery's Hidden tab.
+  const photos = useMemo(() => allPhotos.filter((photo) => !photo.hidden), [allPhotos]);
   const albums = useMemo(() => buildAlbums(photos), [photos]);
-  const photoMap = useMemo(() => new Map(photos.map((photo) => [photo.id, photo])), [photos]);
+  const photoMap = useMemo(() => new Map(allPhotos.map((photo) => [photo.id, photo])), [allPhotos]);
+  const onThisDay = useMemo(() => buildOnThisDay(photos), [photos]);
+  const placePhotos = useMemo(() => photos.filter((photo) => photo.location), [photos]);
   const people = useMemo(() => buildPeople(photos), [photos]);
   const collection = useMemo(() => {
     if (!collectionRef) return null;
@@ -100,21 +125,24 @@ export default function App() {
     const match = source.find((item) => item.id === collectionRef.id);
     return match ? { ...match, kind: collectionRef.kind } : null;
   }, [collectionRef, albums, people]);
-  const sortedPhotos = useMemo(() => sortByDate(photos, sortOrder), [photos, sortOrder]);
-  const scopePhotos = useMemo(() => {
-    if (!collection) return sortedPhotos;
-    if (collection.kind === 'album') return sortedPhotos.filter((photo) => photo.albumId === collection.id);
-    return sortedPhotos.filter((photo) => photo.peopleKeys?.includes(collection.id));
-  }, [sortedPhotos, collection]);
+  const sortedAll = useMemo(() => sortByDate(allPhotos, sortOrder), [allPhotos, sortOrder]);
+  const inCollection = useCallback(
+    (photo) => !collection || (collection.kind === 'album' ? photo.albumId === collection.id : photo.peopleKeys?.includes(collection.id)),
+    [collection],
+  );
+  const scopePhotos = useMemo(() => sortedAll.filter((photo) => !photo.hidden && inCollection(photo)), [sortedAll, inCollection]);
+  const hiddenScope = useMemo(() => (canEdit ? sortedAll.filter((photo) => photo.hidden && inCollection(photo)) : []), [sortedAll, inCollection, canEdit]);
+  const activeView = galleryView === 'hidden' && !canEdit ? 'all' : galleryView;
 
   const countFavorites = (list) => list.reduce((count, photo) => count + (favoriteIds.has(photo.id) ? 1 : 0), 0);
   const libraryFavoritesCount = useMemo(() => countFavorites(photos), [photos, favoriteIds]); // eslint-disable-line react-hooks/exhaustive-deps
   const scopeFavoritesCount = useMemo(() => countFavorites(scopePhotos), [scopePhotos, favoriteIds]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const viewPhotos = useMemo(
-    () => (galleryView === 'favorites' ? scopePhotos.filter((photo) => favoriteIds.has(photo.id)) : scopePhotos),
-    [scopePhotos, galleryView, favoriteIds],
-  );
+  const viewPhotos = useMemo(() => {
+    if (activeView === 'favorites') return scopePhotos.filter((photo) => favoriteIds.has(photo.id));
+    if (activeView === 'hidden') return hiddenScope;
+    return scopePhotos;
+  }, [scopePhotos, hiddenScope, activeView, favoriteIds]);
 
   const yearOptions = useMemo(() => {
     const counts = new Map();
@@ -144,15 +172,27 @@ export default function App() {
     requestAnimationFrame(() => document.getElementById('gallery')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   }, []);
 
-  const openFromGallery = useCallback((index) => setViewer({ photos: galleryPhotos, index }), [galleryPhotos]);
+  /** Open the viewer; if a thumbnail of the photo was just clicked, the photo grows out of it. */
+  const openViewer = useCallback((list, index) => {
+    const photo = list[index];
+    if (!photo) return;
+    setViewer({ photos: list, index });
+    const thumb = !photo.isVideo && !prefersReducedMotion() ? takeClickedThumb(clickedThumbRef, photo.id) : null;
+    if (thumb) {
+      setFlight({ key: Date.now(), phase: 'open', src: thumb.src, from: thumb.rect, radius: thumb.radius, ratio: photo.aspectRatio || thumb.rect.width / thumb.rect.height });
+    }
+  }, []);
+
+  const openFromGallery = useCallback((index) => openViewer(galleryPhotos, index), [galleryPhotos, openViewer]);
+  const openPhotoList = useCallback((list, index = 0) => openViewer(list, index), [openViewer]);
 
   const openById = useCallback(
     (id) => {
       const index = photos.findIndex((photo) => photo.id === id);
-      if (index !== -1) setViewer({ photos, index });
+      if (index !== -1) openViewer(photos, index);
       return index !== -1;
     },
-    [photos],
+    [photos, openViewer],
   );
 
   const openCollection = useCallback(
@@ -215,10 +255,8 @@ export default function App() {
 
   const surpriseMe = useCallback(() => {
     if (!photos.length) return;
-    setViewer({ photos, index: Math.floor(Math.random() * photos.length) });
-  }, [photos]);
-
-  const closeViewer = useCallback(() => setViewer(null), []);
+    openViewer(photos, Math.floor(Math.random() * photos.length));
+  }, [photos, openViewer]);
   const navigateViewer = useCallback((index) => setViewer((current) => (current ? { ...current, index } : current)), []);
 
   // The slideshow shows photos only; videos are skipped.
@@ -226,15 +264,26 @@ export default function App() {
     (photoId) => {
       const list = onlyImages(viewer?.photos || photos);
       if (!list.length) return;
-      setSlideshow({ photos: list, index: Math.max(0, list.findIndex((photo) => photo.id === photoId)) });
+      setSlideshow({ photos: list, index: Math.max(0, list.findIndex((photo) => photo.id === photoId)), title: null });
       setViewer(null);
     },
     [viewer, photos],
   );
 
   const startGallerySlideshow = useCallback(() => {
-    if (gallerySlideshowPhotos.length) setSlideshow({ photos: gallerySlideshowPhotos, index: 0 });
-  }, [gallerySlideshowPhotos]);
+    if (!gallerySlideshowPhotos.length) return;
+    const title = collection?.name || (activeView === 'favorites' ? 'Favorites' : null);
+    setSlideshow({ photos: gallerySlideshowPhotos, index: 0, title });
+  }, [gallerySlideshowPhotos, collection, activeView]);
+
+  const playAlbum = useCallback(
+    (id) => {
+      const album = albums.find((item) => item.id === id);
+      const list = onlyImages(sortByDate(photos.filter((photo) => photo.albumId === id), 'oldest'));
+      if (album && list.length) setSlideshow({ photos: list, index: 0, title: album.name });
+    },
+    [albums, photos],
+  );
 
   const closeSlideshow = useCallback(() => setSlideshow(null), []);
 
@@ -269,6 +318,25 @@ export default function App() {
   const viewerPhotos = useMemo(() => (viewer ? viewer.photos.map((photo) => photoMap.get(photo.id) || photo) : []), [viewer, photoMap]);
   const viewerImageCount = useMemo(() => onlyImages(viewerPhotos).length, [viewerPhotos]);
 
+  /** Close the viewer; if the photo's card is on screen, the photo shrinks back into it. */
+  const closeViewer = useCallback(
+    ({ zoomed = false } = {}) => {
+      const photo = viewer ? viewerPhotos[viewer.index] : null;
+      const stage = getViewerStage();
+      if (photo && stage && !photo.isVideo && !zoomed && !prefersReducedMotion()) {
+        const thumb = findVisibleThumb(photo.id);
+        if (thumb) {
+          const ratio = photo.aspectRatio || thumb.rect.width / thumb.rect.height;
+          const from = fitRect(stage.getBoundingClientRect(), ratio);
+          stage.style.opacity = '0'; // the flying copy takes its place
+          setFlight({ key: Date.now(), phase: 'close', src: thumb.src, from, to: thumb.rect, radius: thumb.radius, ratio });
+        }
+      }
+      setViewer(null);
+    },
+    [viewer, viewerPhotos],
+  );
+
   // ---- Tag editing ---------------------------------------------------------------------------
   const markBusy = useCallback((ids, busy) => {
     setBusyIds((current) => {
@@ -279,10 +347,10 @@ export default function App() {
   }, []);
 
   /**
-   * Save a people change to Drive for each photo, then update the site instantly.
-   * `transform(currentNames) → newNames` is applied to each photo's latest description in Drive.
+   * Save a change to each photo's description in Drive, then update the site instantly.
+   * `transform(meta) → meta` is applied to each photo's latest { caption, people, hidden } in Drive.
    */
-  const applyPeopleChange = useCallback(
+  const applyMetaChange = useCallback(
     async (ids, transform, describe) => {
       if (!ids.length) return true;
       let token;
@@ -298,17 +366,17 @@ export default function App() {
       let changedCount = 0;
       await runWithConcurrency(ids, SAVE_CONCURRENCY, async (id) => {
         try {
-          const { people: names, changed } = await updateFilePeople(id, transform, token);
+          const { meta, changed } = await updateFileMeta(id, transform, token);
           if (changed) changedCount += 1;
           // Record the result even when unchanged, so the site matches what Drive actually has.
-          updates.set(id, names);
+          updates.set(id, meta);
         } catch (err) {
           failures.push(err);
         } finally {
           markBusy([id], false);
         }
       });
-      updatePhotoPeople(updates);
+      applyEdits(updates);
       if (failures.length) {
         const reason = failures[0].message;
         showToast(failures.length === ids.length ? reason : `${ids.length - failures.length} saved, ${failures.length} failed — ${reason}`);
@@ -318,25 +386,33 @@ export default function App() {
       showToast(changedCount ? describe(changedCount) : 'Already up to date — nothing to change');
       return true;
     },
-    [auth, markBusy, photoMap, showToast, updatePhotoPeople],
+    [auth, markBusy, showToast, applyEdits],
   );
 
   const plural = (count) => (count === 1 ? '1 photo' : `${count} photos`);
   const listNames = (names) => (names.length > 2 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names.join(' and '));
 
   const addPeople = useCallback(
-    (ids, names) => applyPeopleChange(ids, addNames(names), (count) => `Tagged ${listNames(names)} in ${plural(count)}`),
-    [applyPeopleChange], // eslint-disable-line react-hooks/exhaustive-deps
+    (ids, names) => applyMetaChange(ids, addNames(names), (count) => `Tagged ${listNames(names)} in ${plural(count)}`),
+    [applyMetaChange], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const removePeople = useCallback(
-    (ids, key, name) => applyPeopleChange(ids, removeKey(key), (count) => `Removed ${name} from ${plural(count)}`),
-    [applyPeopleChange], // eslint-disable-line react-hooks/exhaustive-deps
+    (ids, key, name) => applyMetaChange(ids, removeKey(key), (count) => `Removed ${name} from ${plural(count)}`),
+    [applyMetaChange], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const saveCaption = useCallback(
+    (id, text) => applyMetaChange([id], setCaption(text), () => (text.trim() ? 'Caption saved' : 'Caption removed')),
+    [applyMetaChange],
+  );
+  const setPhotosHidden = useCallback(
+    (ids, hidden) => applyMetaChange(ids, setHidden(hidden), (count) => (hidden ? `Hidden ${plural(count)} from the site` : `${plural(count)} back on the site`)),
+    [applyMetaChange], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const signIn = useCallback(async () => {
     try {
       await auth.signIn();
-      showToast('Signed in — you can now edit people tags');
+      showToast('Signed in — you can now edit tags, captions and hidden photos');
     } catch (err) {
       showToast(err.message || 'Sign-in failed');
     }
@@ -366,8 +442,10 @@ export default function App() {
       busyIds,
       addPeople,
       removePeople,
+      setCaption: saveCaption,
+      setHidden: setPhotosHidden,
     }),
-    [auth.enabled, auth.isSignedIn, auth.signingIn, signIn, signOut, peopleNames, busyIds, addPeople, removePeople],
+    [auth.enabled, auth.isSignedIn, auth.signingIn, signIn, signOut, peopleNames, busyIds, addPeople, removePeople, saveCaption, setPhotosHidden],
   );
 
   const toggleSelect = useCallback((id) => {
@@ -391,6 +469,60 @@ export default function App() {
     selectedIds.forEach((id) => photoMap.get(id)?.people?.forEach((name, i) => names.set(photoMap.get(id).peopleKeys[i], name)));
     return [...names.values()];
   }, [selectedIds, photoMap]);
+
+  // ---- Zip downloads -------------------------------------------------------------------------
+  const startDownload = useCallback(
+    async (items, label) => {
+      const fileName = zipName(label);
+      let handle = null;
+      try {
+        handle = await pickZipDestination(fileName); // must happen straight after the click
+      } catch (err) {
+        if (err.name === 'AbortError') return;
+        handle = null;
+      }
+      const controller = new AbortController();
+      downloadAbortRef.current = controller;
+      setDownload({ label, done: 0, total: items.length, failed: 0, status: 'running' });
+      try {
+        const { downloadAsZip } = await import('./utils/zipDownload.js');
+        const { failed } = await downloadAsZip({
+          items,
+          fileName,
+          apiKey: getDriveConfig().apiKey,
+          handle,
+          signal: controller.signal,
+          onProgress: (progress) => setDownload((current) => current && { ...current, ...progress, status: progress.done >= progress.total ? 'saving' : 'running' }),
+        });
+        setDownload((current) => current && { ...current, failed, status: 'done' });
+      } catch (err) {
+        if (err.name === 'AbortError') {
+          setDownload(null);
+          showToast('Download cancelled');
+        } else {
+          setDownload((current) => current && { ...current, status: 'error', message: err.message });
+        }
+      } finally {
+        if (downloadAbortRef.current === controller) downloadAbortRef.current = null;
+      }
+    },
+    [showToast],
+  );
+
+  const requestDownload = useCallback(
+    (items, label) => {
+      if (!items.length) return;
+      if (download && (download.status === 'running' || download.status === 'saving')) {
+        showToast('A download is already in progress');
+        return;
+      }
+      setDialog({ kind: 'download', items, label });
+    },
+    [download, showToast],
+  );
+
+  const galleryLabel = collection?.name || (activeView === 'favorites' ? 'Favorites' : activeView === 'hidden' ? 'Hidden photos' : 'Memories');
+  const selectedPhotos = useMemo(() => galleryPhotos.filter((photo) => selectedIds.has(photo.id)), [galleryPhotos, selectedIds]);
 
   const dialogConfig = (() => {
     if (!dialog) return null;
@@ -427,9 +559,31 @@ export default function App() {
             return ok;
           },
         };
+      case 'download': {
+        const { items, label } = dialog;
+        const bytes = items.reduce((sum, item) => sum + (item.size || 0), 0);
+        const videos = items.filter((item) => item.isVideo).length;
+        const tooBig = bytes > IN_MEMORY_WARNING_BYTES && !canStreamToDisk();
+        return {
+          title: `Download ${label}`,
+          message: [
+            `${formatMediaCount(items.length - videos, videos)}${bytes ? `, about ${formatBytes(bytes)}` : ''}. The original files are packed into one zip file.`,
+            tooBig ? 'That’s a lot for this browser to hold in memory. Chrome or Edge can save it straight to disk; otherwise select fewer photos.' : '',
+          ]
+            .filter(Boolean)
+            .join(' '),
+          withInput: false,
+          confirmLabel: 'Download zip',
+          onConfirm: () => {
+            startDownload(items, label);
+            exitSelectMode();
+            return true;
+          },
+        };
+      }
       case 'rename': {
         const { person } = dialog;
-        const targetIds = photos.filter((photo) => photo.peopleKeys?.includes(person.id)).map((photo) => photo.id);
+        const targetIds = allPhotos.filter((photo) => photo.peopleKeys?.includes(person.id)).map((photo) => photo.id);
         return {
           title: `Rename ${person.name}`,
           message: `Updates the tag on ${plural(targetIds.length)}. Renaming to someone who already exists merges the two.`,
@@ -440,7 +594,7 @@ export default function App() {
           onConfirm: async (value) => {
             const [newName] = splitNames(value);
             if (!newName || newName === person.name) return true;
-            const ok = await applyPeopleChange(targetIds, renameKey(person.id, newName), (count) => `Renamed to ${newName} in ${plural(count)}`);
+            const ok = await applyMetaChange(targetIds, renameKey(person.id, newName), (count) => `Renamed to ${newName} in ${plural(count)}`);
             if (ok) setCollectionRef({ kind: 'person', id: personKey(newName) });
             return ok;
           },
@@ -448,7 +602,7 @@ export default function App() {
       }
       case 'removePerson': {
         const { person } = dialog;
-        const targetIds = photos.filter((photo) => photo.peopleKeys?.includes(person.id)).map((photo) => photo.id);
+        const targetIds = allPhotos.filter((photo) => photo.peopleKeys?.includes(person.id)).map((photo) => photo.id);
         return {
           title: `Remove ${person.name}?`,
           message: `This removes the “${person.name}” tag from ${plural(targetIds.length)}. The photos themselves are not deleted.`,
@@ -475,6 +629,7 @@ export default function App() {
         favoritesCount={libraryFavoritesCount}
         hasAlbums={albums.length > 0}
         hasPeople={people.length > 0}
+        hasPlaces={placePhotos.length > 0}
         theme={theme}
         onToggleTheme={toggleTheme}
         canInstall={canInstall}
@@ -483,8 +638,10 @@ export default function App() {
       <main>
         <Hero photos={photos} status={status} onExplore={scrollToGallery} onSurprise={surpriseMe} onOpenPhoto={openById} />
         <RecentPhotos photos={recentPhotos} status={status} onOpen={openById} />
-        <Albums albums={albums} status={status} onOpenAlbum={openAlbum} />
+        <OnThisDay memories={onThisDay} onOpen={openPhotoList} />
+        <Albums albums={albums} status={status} onOpenAlbum={openAlbum} onPlayAlbum={playAlbum} />
         <People people={people} status={status} onOpenPerson={openPerson} />
+        <Places photos={placePhotos} onOpenPhotos={openPhotoList} />
         <Gallery
           photos={galleryPhotos}
           libraryCount={photos.length}
@@ -503,7 +660,7 @@ export default function App() {
           canSlideshow={gallerySlideshowPhotos.length > 0}
           onSurprise={surpriseMe}
           searchRef={searchRef}
-          view={galleryView}
+          view={activeView}
           onViewChange={setGalleryView}
           favoritesCount={scopeFavoritesCount}
           favoriteIds={favoriteIds}
@@ -521,6 +678,8 @@ export default function App() {
           onToggleSelect={toggleSelect}
           onRenamePerson={() => collection?.kind === 'person' && setDialog({ kind: 'rename', person: collection })}
           onRemovePerson={() => collection?.kind === 'person' && setDialog({ kind: 'removePerson', person: collection })}
+          onDownload={() => requestDownload(galleryPhotos, galleryLabel)}
+          hiddenCount={hiddenScope.length}
         />
         <About photos={photos} />
       </main>
@@ -543,6 +702,7 @@ export default function App() {
               onShowQr={showQr}
               onOpenPerson={openPersonFromViewer}
               editor={editor}
+              stageHidden={flight?.phase === 'open' && !flight.landed}
             />
           )}
         </AnimatePresence>
@@ -551,7 +711,7 @@ export default function App() {
       <Suspense fallback={null}>
         <AnimatePresence>
           {slideshow && slideshow.photos.length > 0 && (
-            <Slideshow key="slideshow" photos={slideshow.photos} startIndex={slideshow.index} onClose={closeSlideshow} />
+            <Slideshow key="slideshow" photos={slideshow.photos} startIndex={slideshow.index} title={slideshow.title} tracks={tracks} onClose={closeSlideshow} />
           )}
         </AnimatePresence>
       </Suspense>
@@ -573,9 +733,36 @@ export default function App() {
             busy={busyIds.size > 0}
             onSelectAll={() => setSelectedIds(new Set(galleryPhotos.map((photo) => photo.id)))}
             onClear={() => setSelectedIds(new Set())}
+            onDownload={() => requestDownload(selectedPhotos, `${galleryLabel} (${selectedPhotos.length})`)}
+            canEdit={canEdit}
             onAddPeople={() => setDialog({ kind: 'bulkAdd' })}
             onRemovePeople={() => setDialog({ kind: 'bulkRemove' })}
+            hiddenView={activeView === 'hidden'}
+            onToggleHidden={async () => {
+              const ok = await setPhotosHidden([...selectedIds], activeView !== 'hidden');
+              if (ok) exitSelectMode();
+            }}
             onDone={exitSelectMode}
+          />
+        )}
+      </AnimatePresence>
+
+      {flight && (
+        <PhotoFlight
+          key={flight.key}
+          flight={flight}
+          onLanded={() => setFlight((current) => (current?.key === flight.key ? { ...current, landed: true } : current))}
+          onDone={() => setFlight((current) => (current?.key === flight.key ? null : current))}
+        />
+      )}
+
+      <AnimatePresence>
+        {download && (
+          <DownloadPanel
+            key="download"
+            download={download}
+            onCancel={() => downloadAbortRef.current?.abort()}
+            onClose={() => setDownload(null)}
           />
         )}
       </AnimatePresence>

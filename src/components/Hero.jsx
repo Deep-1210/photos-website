@@ -1,10 +1,13 @@
-import { useMemo } from 'react';
-import { motion } from 'framer-motion';
+import { useMemo, useRef } from 'react';
+import { motion, useReducedMotion, useScroll, useSpring, useTransform } from 'framer-motion';
 import { ArrowDown, Shuffle } from 'lucide-react';
 import { formatCount, formatDate, getThumbnailSources } from '../utils/imageHelpers.js';
 import FallbackImage from './FallbackImage.jsx';
 
 const ease = [0.22, 1, 0.36, 1];
+
+// How far each collage column drifts (px) as the hero scrolls away, for a sense of depth.
+const PARALLAX = [-50, 40, -100];
 
 // Heights for the three staggered collage columns (two tiles each).
 const COLLAGE_LAYOUT = [
@@ -24,6 +27,7 @@ function CollageTile({ photo, className, delay, onOpen }) {
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ duration: 0.9, delay, ease }}
       onClick={() => onOpen(photo.id)}
+      data-photo-thumb={photo.id}
       className={`group relative block w-full cursor-pointer overflow-hidden rounded-3xl bg-sand shadow-soft ring-1 ring-black/5 ${className}`}
       aria-label={`Open ${photo.title}`}
     >
@@ -47,8 +51,20 @@ export default function Hero({ photos, status, onExplore, onSurprise, onOpenPhot
   const showCollageSkeleton = isLoading || (status === 'success' && images.length > 0);
   const latestDate = photos[0]?.createdAt;
 
+  const sectionRef = useRef(null);
+  const reduceMotion = useReducedMotion();
+  const { scrollYProgress } = useScroll({ target: sectionRef, offset: ['start start', 'end start'] });
+  const progress = useSpring(scrollYProgress, { stiffness: 120, damping: 30, mass: 0.4 });
+  const columnY = [
+    useTransform(progress, [0, 1], [0, reduceMotion ? 0 : PARALLAX[0]]),
+    useTransform(progress, [0, 1], [0, reduceMotion ? 0 : PARALLAX[1]]),
+    useTransform(progress, [0, 1], [0, reduceMotion ? 0 : PARALLAX[2]]),
+  ];
+  const textY = useTransform(progress, [0, 1], [0, reduceMotion ? 0 : 70]);
+  const textOpacity = useTransform(progress, [0, 0.85], [1, reduceMotion ? 1 : 0.15]);
+
   return (
-    <section id="home" className="relative overflow-hidden pt-28 pb-16 sm:pt-32 lg:pt-36 lg:pb-24">
+    <section id="home" ref={sectionRef} className="relative overflow-hidden pt-28 pb-16 sm:pt-32 lg:pt-36 lg:pb-24">
       <div
         className="pointer-events-none absolute inset-0 -z-10"
         style={{
@@ -58,7 +74,7 @@ export default function Hero({ photos, status, onExplore, onSurprise, onOpenPhot
       />
 
       <div className="mx-auto grid max-w-7xl items-center gap-14 px-5 sm:px-8 lg:grid-cols-[1.05fr_1fr] lg:gap-16">
-        <div className="max-w-xl">
+        <motion.div className="max-w-xl" style={{ y: textY, opacity: textOpacity }}>
           <motion.p initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, ease }} className="eyebrow">
             A collection of moments
           </motion.p>
@@ -120,13 +136,13 @@ export default function Hero({ photos, status, onExplore, onSurprise, onOpenPhot
               </div>
             )}
           </motion.dl>
-        </div>
+        </motion.div>
 
         <div className="relative" aria-label="Featured photographs">
           {showCollageSkeleton ? (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
               {COLLAGE_LAYOUT.map((column, colIndex) => (
-                <div key={colIndex} className={`flex flex-col gap-3 sm:gap-4 ${colIndex === 1 ? 'mt-10' : ''} ${colIndex === 2 ? 'hidden sm:flex' : ''}`}>
+                <motion.div key={colIndex} style={{ y: columnY[colIndex] }} className={`flex flex-col gap-3 sm:gap-4 ${colIndex === 1 ? 'mt-10' : ''} ${colIndex === 2 ? 'hidden sm:flex' : ''}`}>
                   {column.map((heightClass, rowIndex) => {
                     const photoIndex = colIndex * 2 + rowIndex;
                     return (
@@ -139,7 +155,7 @@ export default function Hero({ photos, status, onExplore, onSurprise, onOpenPhot
                       />
                     );
                   })}
-                </div>
+                </motion.div>
               ))}
             </div>
           ) : (

@@ -1,5 +1,6 @@
 const monthYear = new Intl.DateTimeFormat(undefined, { month: 'short', year: 'numeric' });
 const monthOnly = new Intl.DateTimeFormat(undefined, { month: 'short' });
+const PREVIEW_COUNT = 5;
 
 /**
  * Build albums from photos that live in subfolders. Each top-level subfolder of the Drive folder
@@ -12,13 +13,15 @@ export function buildAlbums(photos) {
     if (!photo.albumId) continue;
     let album = albums.get(photo.albumId);
     if (!album) {
-      album = { id: photo.albumId, name: photo.albumName, count: 0, photoCount: 0, videoCount: 0, cover: null, latest: null, earliest: null };
+      album = { id: photo.albumId, name: photo.albumName, count: 0, photoCount: 0, videoCount: 0, cover: null, previews: [], latest: null, earliest: null };
       albums.set(photo.albumId, album);
     }
     album.count += 1;
     if (photo.isVideo) album.videoCount += 1;
     else album.photoCount += 1;
     if (!album.cover || (album.cover.isVideo && !photo.isVideo)) album.cover = photo;
+    // A few photos to flip through when the album card is hovered.
+    if (!photo.isVideo && album.previews.length < PREVIEW_COUNT) album.previews.push(photo);
     const date = photo.displayDate;
     if (date) {
       if (!album.latest || date > album.latest) album.latest = date;

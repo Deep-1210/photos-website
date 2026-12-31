@@ -10,7 +10,7 @@ const MAX_DEPTH = 5; // how deep inside an album subfolders are followed
 const CONCURRENCY = 4; // albums scanned in parallel
 const FILE_FIELDS =
   'nextPageToken,files(id,name,mimeType,createdTime,description,thumbnailLink,webViewLink,size,' +
-  'imageMediaMetadata(width,height,rotation,time,cameraMake,cameraModel),videoMediaMetadata(width,height,durationMillis))';
+  'imageMediaMetadata(width,height,rotation,time,cameraMake,cameraModel,location),videoMediaMetadata(width,height,durationMillis))';
 
 export class DriveServiceError extends Error {
   constructor(message, { status = 0, reason = 'unknown' } = {}) {
@@ -35,7 +35,7 @@ export function getDriveConfig() {
 function buildQuery(folderId) {
   // Escape quotes/backslashes so the folder ID can never break out of the query string.
   const safeId = folderId.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-  return `'${safeId}' in parents and trashed = false and (mimeType contains 'image/' or mimeType contains 'video/' or mimeType = '${FOLDER_MIME}')`;
+  return `'${safeId}' in parents and trashed = false and (mimeType contains 'image/' or mimeType contains 'video/' or mimeType contains 'audio/' or mimeType = '${FOLDER_MIME}')`;
 }
 
 function describeHttpError(status, payload) {
@@ -119,10 +119,10 @@ async function listFolder({ apiKey, folderId, signal }) {
 }
 
 const isFolder = (file) => file.mimeType === FOLDER_MIME;
-const isMedia = (file) => file.mimeType?.startsWith('image/') || file.mimeType?.startsWith('video/');
+const isMedia = (file) => /^(image|video|audio)\//.test(file.mimeType || '');
 
 /**
- * Fetch metadata for every image and video in the configured public folder.
+ * Fetch metadata for every image, video and audio file (slideshow music) in the configured public folder.
  * Files directly in the folder have no album; each subfolder becomes an album, and files in
  * deeper subfolders belong to their top-level album. Only metadata is downloaded — never image bytes.
  *

@@ -1,10 +1,11 @@
 import { motion } from 'framer-motion';
-import { UserMinus, UserPlus, X } from 'lucide-react';
+import { Download, Eye, EyeOff, UserMinus, UserPlus, X } from 'lucide-react';
 import { formatCount } from '../utils/imageHelpers.js';
 
-/** Action bar for select mode: tag or untag many photos at once. */
-export default function SelectionBar({ count, total, onSelectAll, onClear, onAddPeople, onRemovePeople, onDone, busy }) {
+/** Action bar for select mode: download, tag, untag or hide many photos at once. */
+export default function SelectionBar({ count, total, onSelectAll, onClear, onDownload, canEdit, onAddPeople, onRemovePeople, onToggleHidden, hiddenView, onDone, busy }) {
   const allSelected = count > 0 && count === total;
+  const disabled = !count || busy;
   return (
     <motion.div
       initial={{ opacity: 0, y: 30 }}
@@ -21,15 +22,27 @@ export default function SelectionBar({ count, total, onSelectAll, onClear, onAdd
           {allSelected ? 'Clear' : `Select all ${formatCount(total)}`}
         </button>
       </div>
-      <div className="flex items-center gap-2">
-        <button type="button" onClick={onAddPeople} disabled={!count || busy} className="btn-primary py-2 disabled:cursor-not-allowed disabled:opacity-50">
-          <UserPlus className="h-4 w-4" />
-          Add people
+      <div className="flex items-center gap-1.5 sm:gap-2">
+        <button type="button" onClick={onDownload} disabled={disabled} className={`${canEdit ? 'btn-ghost' : 'btn-primary'} py-2 disabled:cursor-not-allowed disabled:opacity-50`} title="Download as zip">
+          <Download className="h-4 w-4" />
+          <span className={canEdit ? 'hidden md:inline' : ''}>Download</span>
         </button>
-        <button type="button" onClick={onRemovePeople} disabled={!count || busy} className="btn-ghost py-2 disabled:cursor-not-allowed disabled:opacity-50">
-          <UserMinus className="h-4 w-4" />
-          <span className="hidden sm:inline">Remove people</span>
-        </button>
+        {canEdit && (
+          <>
+            <button type="button" onClick={onAddPeople} disabled={disabled} className="btn-primary py-2 disabled:cursor-not-allowed disabled:opacity-50">
+              <UserPlus className="h-4 w-4" />
+              Add people
+            </button>
+            <button type="button" onClick={onRemovePeople} disabled={disabled} className="btn-ghost py-2 disabled:cursor-not-allowed disabled:opacity-50" title="Remove people">
+              <UserMinus className="h-4 w-4" />
+              <span className="hidden md:inline">Remove people</span>
+            </button>
+            <button type="button" onClick={onToggleHidden} disabled={disabled} className="btn-ghost py-2 disabled:cursor-not-allowed disabled:opacity-50" title={hiddenView ? 'Show on the site' : 'Hide from the site'}>
+              {hiddenView ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+              <span className="hidden md:inline">{hiddenView ? 'Unhide' : 'Hide'}</span>
+            </button>
+          </>
+        )}
         <button type="button" onClick={onDone} className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-muted transition-colors hover:bg-sand hover:text-ink" aria-label="Exit select mode" title="Done">
           <X className="h-5 w-5" />
         </button>

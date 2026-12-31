@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fetchLibrary, getDriveConfig } from '../services/googleDriveService.js';
 import { librarySignature, loadCachedLibrary, saveCachedLibrary } from '../services/libraryCache.js';
-import { withPeople } from '../utils/imageHelpers.js';
+import { withMeta } from '../utils/imageHelpers.js';
 
 const SAVE_DELAY_MS = 500;
 
@@ -34,7 +34,7 @@ export default function useDrivePhotos() {
     photosRef.current = photos;
   }, [photos]);
 
-  // After a tag edit, save the updated list (debounced, so a bulk edit saves once).
+  // After an edit, save the updated list (debounced, so a bulk edit saves once).
   useEffect(() => {
     if (!editedRef.current) return undefined;
     const timer = setTimeout(() => {
@@ -72,7 +72,7 @@ export default function useDrivePhotos() {
         if (librarySignature(result) !== librarySignature(previous)) {
           if (hasData) {
             const known = new Set(previous.map((photo) => photo.id));
-            setUpdate({ id: Date.now(), added: result.filter((photo) => !known.has(photo.id)).length });
+            setUpdate({ id: Date.now(), added: result.filter((photo) => !photo.isAudio && !photo.hidden && !known.has(photo.id)).length });
           }
           setPhotos(result);
         }
@@ -97,12 +97,16 @@ export default function useDrivePhotos() {
 
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
 
-  /** Apply people-tag changes locally right away. `updates` maps photo id → new list of names. */
-  const updatePhotoPeople = useCallback((updates) => {
+  /** Apply edits locally right away. `updates` maps photo id → { caption, people, hidden }. */
+  const applyEdits = useCallback((updates) => {
     if (!updates.size) return;
     editedRef.current = true;
-    setPhotos((previous) => previous.map((photo) => (updates.has(photo.id) ? withPeople(photo, updates.get(photo.id)) : photo)));
+    setPhotos((previous) => previous.map((photo) => (updates.has(photo.id) ? withMeta(photo, updates.get(photo.id)) : photo)));
   }, []);
 
-  return { photos, status, error, loadedCount, retry, isRefreshing, refreshError, update, updatePhotoPeople };
+  // Audio files in the folder are slideshow music, not gallery items.
+  const media = useMemo(() => photos.filter((item) => !item.isAudio), [photos]);
+  const tracks = useMemo(() => photos.filter((item) => item.isAudio), [photos]);
+
+  return { photos: media, tracks, status, error, loadedCount, retry, isRefreshing, refreshError, update, applyEdits };
 }

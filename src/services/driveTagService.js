@@ -1,4 +1,5 @@
-import { normalizeNames, parsePeople, personKey, replacePeopleLine } from '../utils/peopleHelpers.js';
+import { normalizeNames, personKey } from '../utils/peopleHelpers.js';
+import { cleanCaption, composeDescription, parseDescription, sameMeta } from '../utils/descriptionHelpers.js';
 
 const FILES_ENDPOINT = 'https://www.googleapis.com/drive/v3/files';
 
@@ -46,29 +47,28 @@ export async function fetchDriveUser(token) {
   return data?.user || null;
 }
 
-const sameNames = (a, b) => a.length === b.length && a.every((name, i) => name === b[i]);
-
 /**
- * Change who is tagged in one file. Reads the file's current description from Drive first,
- * so edits made elsewhere are never lost, applies `transform(currentNames) → newNames`,
- * and rewrites only the "People:" line.
- * @returns {Promise<{ people: string[], changed: boolean }>}
+ * Change a file's caption, people or hidden flag. Reads the file's current description from Drive first,
+ * so edits made elsewhere are never lost, applies `transform(meta) → meta` and writes the result back.
+ * @returns {Promise<{ meta: { caption: string, people: string[], hidden: boolean }, changed: boolean }>}
  */
-export async function updateFilePeople(fileId, transform, token) {
+export async function updateFileMeta(fileId, transform, token) {
   const url = `${FILES_ENDPOINT}/${encodeURIComponent(fileId)}`;
   const current = await driveRequest(`${url}?fields=description,capabilities(canEdit)&supportsAllDrives=true`, token);
   if (current?.capabilities?.canEdit === false) throw new TagEditError('You don’t have edit access to this photo in Google Drive.', 'forbidden');
 
-  const currentPeople = parsePeople(current?.description);
-  const nextPeople = normalizeNames(transform(currentPeople));
-  if (sameNames(currentPeople, nextPeople)) return { people: currentPeople, changed: false };
+  const before = parseDescription(current?.description);
+  const proposed = transform(before);
+  const after = { caption: cleanCaption(proposed.caption), people: normalizeNames(proposed.people), hidden: Boolean(proposed.hidden) };
+  if (sameMeta(before, after)) return { meta: before, changed: false };
 
-  const description = replacePeopleLine(current?.description || '', nextPeople);
-  await driveRequest(`${url}?fields=id&supportsAllDrives=true`, token, { method: 'PATCH', body: { description } });
-  return { people: nextPeople, changed: true };
+  await driveRequest(`${url}?fields=id&supportsAllDrives=true`, token, { method: 'PATCH', body: { description: composeDescription(after) } });
+  return { meta: after, changed: true };
 }
 
 /** Ready-made transforms. */
-export const addNames = (names) => (current) => [...current, ...names];
-export const removeKey = (key) => (current) => current.filter((name) => personKey(name) !== key);
-export const renameKey = (key, newName) => (current) => current.map((name) => (personKey(name) === key ? newName : name));
+export const addNames = (names) => (meta) => ({ ...meta, people: [...meta.people, ...names] });
+export const removeKey = (key) => (meta) => ({ ...meta, people: meta.people.filter((name) => personKey(name) !== key) });
+export const renameKey = (key, newName) => (meta) => ({ ...meta, people: meta.people.map((name) => (personKey(name) === key ? newName : name)) });
+export const setCaption = (caption) => (meta) => ({ ...meta, caption });
+export const setHidden = (hidden) => (meta) => ({ ...meta, hidden });

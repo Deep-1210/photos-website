@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { motion } from 'framer-motion';
-import { ArrowLeft, ArrowUpDown, Heart, Images, LoaderCircle, Pencil, Play, QrCode, Shuffle, SquareCheckBig, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { ArrowLeft, ArrowUpDown, Download, EyeOff, Heart, Images, LoaderCircle, Pencil, Play, QrCode, Shuffle, SquareCheckBig, Trash2 } from 'lucide-react';
 import PhotoCard from './PhotoCard.jsx';
 import SearchBar from './SearchBar.jsx';
 import LoadingSkeleton from './LoadingSkeleton.jsx';
@@ -11,6 +11,9 @@ import { formatDateRange } from '../utils/albumHelpers.js';
 
 const PAGE_SIZE = 30;
 const FALLBACK_RATIO = 0.8;
+const EASE = [0.22, 1, 0.36, 1];
+// Cards glide to their new place when a search, filter or sort changes the layout.
+const LAYOUT_TRANSITION = { layout: { duration: 0.55, ease: EASE } };
 
 function getColumnCount(width) {
   if (width < 640) return 2;
@@ -114,8 +117,12 @@ export default function Gallery({
   onToggleSelect,
   onRenamePerson,
   onRemovePerson,
+  onDownload,
+  hiddenCount = 0,
 }) {
   const columnCount = useColumnCount();
+  // Photos already revealed don't fade in again when they move to another column.
+  const revealedRef = useRef(new Set());
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
   // Start from the first page whenever the result set changes (search, filters, sort).
@@ -164,6 +171,14 @@ export default function Gallery({
     content = <ErrorState error={error} onRetry={onRetry} />;
   } else if (libraryCount === 0) {
     content = <EmptyState />;
+  } else if (view === 'hidden' && hiddenCount === 0) {
+    content = (
+      <div className="mx-auto max-w-md py-16 text-center">
+        <EyeOff className="mx-auto h-10 w-10 text-muted" strokeWidth={1.4} />
+        <p className="mt-4 font-display text-2xl">No hidden photos</p>
+        <p className="mt-2 text-sm text-muted">Photos you hide from the site will appear here, so you can bring them back.</p>
+      </div>
+    );
   } else if (view === 'favorites' && favoritesCount === 0) {
     content = <NoFavoritesState onBrowseAll={() => onViewChange('all')} />;
   } else if (photos.length === 0) {
@@ -181,13 +196,15 @@ export default function Gallery({
               <div className="flex items-start gap-3 sm:gap-4">
                 {group.columns.map((column, colIndex) => (
                   <div key={colIndex} className="flex min-w-0 flex-1 flex-col gap-3 sm:gap-4">
-                    {column.items.map(({ photo, index }) => (
+                    {column.items.map(({ photo, index }, rowIndex) => (
                       <motion.div
                         key={photo.id}
-                        initial={{ opacity: 0, y: 24 }}
-                        whileInView={{ opacity: 1, y: 0 }}
+                        layoutId={`gallery-${photo.id}`}
+                        initial={revealedRef.current.has(photo.id) ? false : { opacity: 0, y: 32, scale: 0.97 }}
+                        whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                        onViewportEnter={() => revealedRef.current.add(photo.id)}
                         viewport={{ once: true, margin: '0px 0px -40px 0px' }}
-                        transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+                        transition={{ duration: 0.7, ease: EASE, delay: rowIndex < 2 ? colIndex * 0.07 : (colIndex % 2) * 0.05, ...LAYOUT_TRANSITION }}
                       >
                         <PhotoCard
                           photo={photo}
@@ -251,7 +268,18 @@ export default function Gallery({
             ) : (
               <p className="eyebrow">The Gallery</p>
             )}
-            <h2 className="mt-3 truncate font-display text-4xl font-semibold tracking-tight sm:text-5xl">{collection ? collection.name : 'All Photos'}</h2>
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.h2
+                key={collection ? `${collection.kind}-${collection.id}` : 'all'}
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                transition={{ duration: 0.35, ease: EASE }}
+                className="mt-3 truncate font-display text-4xl font-semibold tracking-tight sm:text-5xl"
+              >
+                {collection ? collection.name : 'All Photos'}
+              </motion.h2>
+            </AnimatePresence>
             <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-muted">
               <span>{subtitle}</span>
               {isRefreshing && (
@@ -277,34 +305,42 @@ export default function Gallery({
 
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <SearchBar ref={searchRef} value={query} onChange={onQueryChange} resultCount={resultLabel} />
-            <div className="flex gap-2">
-              {canEdit && (
-                <button
-                  type="button"
-                  onClick={onToggleSelectMode}
-                  disabled={!isReady || !photos.length}
-                  aria-pressed={selectMode}
-                  className={`btn-ghost h-12 flex-1 sm:flex-none ${selectMode ? '!border-accent !bg-accent-soft' : ''}`}
-                  title="Select photos to tag several at once"
-                >
-                  <SquareCheckBig className="h-4 w-4" />
-                  {selectMode ? 'Selecting' : 'Select'}
-                </button>
-              )}
+            <div className="flex flex-wrap gap-2 sm:flex-nowrap">
+              <button
+                type="button"
+                onClick={onToggleSelectMode}
+                disabled={!isReady || !photos.length}
+                aria-pressed={selectMode}
+                className={`btn-ghost h-12 flex-1 sm:flex-none ${selectMode ? '!border-accent !bg-accent-soft' : ''}`}
+                title={canEdit ? 'Select photos to download, tag or hide several at once' : 'Select photos to download several at once'}
+              >
+                <SquareCheckBig className="h-4 w-4" />
+                {selectMode ? 'Selecting' : 'Select'}
+              </button>
               <button type="button" onClick={onToggleSort} disabled={!isReady || !libraryCount} className="btn-ghost h-12 flex-1 sm:flex-none" title="Change sort order">
                 <ArrowUpDown className="h-4 w-4" />
                 {sortOrder === 'newest' ? 'Newest' : 'Oldest'}
               </button>
+              <button
+                type="button"
+                onClick={onDownload}
+                disabled={!isReady || !photos.length}
+                className="btn-ghost h-12 w-12 shrink-0 px-0"
+                aria-label="Download these photos as a zip"
+                title="Download all shown (zip)"
+              >
+                <Download className="h-4 w-4" />
+              </button>
               {collection ? (
-                <button type="button" onClick={onShareCollection} className="btn-ghost h-12 w-12 px-0" aria-label={`Share this ${kindLabel}`} title={`Share ${kindLabel} (QR code)`}>
+                <button type="button" onClick={onShareCollection} className="btn-ghost h-12 w-12 shrink-0 px-0" aria-label={`Share this ${kindLabel}`} title={`Share ${kindLabel} (QR code)`}>
                   <QrCode className="h-4 w-4" />
                 </button>
               ) : (
-                <button type="button" onClick={onSurprise} disabled={!isReady || !libraryCount} className="btn-ghost h-12 w-12 px-0" aria-label="Surprise me with a random photo" title="Surprise me">
+                <button type="button" onClick={onSurprise} disabled={!isReady || !libraryCount} className="btn-ghost h-12 w-12 shrink-0 px-0" aria-label="Surprise me with a random photo" title="Surprise me">
                   <Shuffle className="h-4 w-4" />
                 </button>
               )}
-              <button type="button" onClick={onSlideshow} disabled={!isReady || !canSlideshow} className="btn-primary h-12 flex-1 py-0 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none">
+              <button type="button" onClick={onSlideshow} disabled={!isReady || !canSlideshow} className="btn-primary h-12 min-w-[9rem] flex-1 py-0 disabled:cursor-not-allowed disabled:opacity-50 sm:min-w-0 sm:flex-none">
                 <Play className="h-4 w-4" fill="currentColor" />
                 Slideshow
               </button>
@@ -318,6 +354,7 @@ export default function Gallery({
               {[
                 { key: 'all', label: collection?.kind === 'album' ? 'All in album' : 'All photos', icon: Images, count: scopeCount },
                 { key: 'favorites', label: 'Favorites', icon: Heart, count: favoritesCount },
+                ...(canEdit && (hiddenCount > 0 || view === 'hidden') ? [{ key: 'hidden', label: 'Hidden', icon: EyeOff, count: hiddenCount }] : []),
               ].map(({ key, label, icon: Icon, count }) => {
                 const selected = view === key;
                 return (

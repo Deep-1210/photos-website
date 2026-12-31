@@ -1,0 +1,60 @@
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { motion } from 'framer-motion';
+import { MapPin } from 'lucide-react';
+import { formatCount } from '../utils/imageHelpers.js';
+
+// The map library (~150 KB) is only downloaded when this section comes near the screen.
+const MapView = lazy(() => import('./MapView.jsx'));
+
+/** A map of every photo that has a GPS location. */
+export default function Places({ photos, onOpenPhotos }) {
+  const sectionRef = useRef(null);
+  const [near, setNear] = useState(false);
+
+  useEffect(() => {
+    const node = sectionRef.current;
+    if (!node || near) return undefined;
+    if (typeof IntersectionObserver === 'undefined') {
+      setNear(true);
+      return undefined;
+    }
+    const observer = new IntersectionObserver(([entry]) => entry.isIntersecting && setNear(true), { rootMargin: '600px 0px' });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [near, photos.length]);
+
+  if (!photos.length) return null;
+  const placeholder = <div className="skeleton h-full w-full" />;
+
+  return (
+    <section id="places" ref={sectionRef} className="scroll-mt-20 py-16 sm:py-24">
+      <div className="mx-auto max-w-7xl px-5 sm:px-8">
+        <motion.div initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ duration: 0.7 }} className="mb-8">
+          <p className="eyebrow flex items-center gap-2">
+            <MapPin className="h-3.5 w-3.5" />
+            Places
+          </p>
+          <h2 className="mt-3 font-display text-4xl font-semibold tracking-tight sm:text-5xl">Where memories were made</h2>
+          <p className="mt-3 text-muted">
+            {formatCount(photos.length)} {photos.length === 1 ? 'photo has' : 'photos have'} a location. Click a pin to zoom in or open the photos.
+          </p>
+        </motion.div>
+        <motion.div
+          initial={{ opacity: 0, y: 24 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true }}
+          transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
+          className="relative isolate z-0 h-[26rem] overflow-hidden rounded-3xl border border-line bg-sand shadow-soft sm:h-[32rem]"
+        >
+          {near ? (
+            <Suspense fallback={placeholder}>
+              <MapView photos={photos} onOpenPhotos={onOpenPhotos} />
+            </Suspense>
+          ) : (
+            placeholder
+          )}
+        </motion.div>
+      </div>
+    </section>
+  );
+}

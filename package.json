@@ -9,7 +9,9 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "client-zip": "^2.6.0",
     "framer-motion": "^15.0.3",
+    "leaflet": "^1.9.4",
     "lucide-react": "^1.97.0",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",

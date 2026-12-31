@@ -2,14 +2,18 @@ import { memo, useMemo, useState } from 'react';
 import { Check, Heart, Play } from 'lucide-react';
 import { formatDate, formatDuration, getThumbnailSources } from '../utils/imageHelpers.js';
 import FallbackImage from './FallbackImage.jsx';
+import HeartBurst from './HeartBurst.jsx';
 
 function PhotoCard({ photo, index, onOpen, priority = false, isFavorite = false, onToggleFavorite, selectMode = false, selected = false, onToggleSelect }) {
   const sources = useMemo(() => getThumbnailSources(photo, 640), [photo]);
   const [naturalRatio, setNaturalRatio] = useState(null);
+  const [burstKey, setBurstKey] = useState(0);
+  const label = photo.caption ? photo.caption.split('\n')[0] : photo.title;
   const ratio = photo.aspectRatio || naturalRatio;
 
   return (
     <div
+      data-photo-thumb={photo.id}
       className={`group relative w-full overflow-hidden rounded-2xl bg-sand shadow-soft transition-all duration-500 ease-out hover:-translate-y-1 hover:shadow-lift ${
         selected ? 'ring-4 ring-accent ring-offset-2 ring-offset-canvas' : 'ring-1 ring-black/[0.04]'
       }`}
@@ -36,7 +40,7 @@ function PhotoCard({ photo, index, onOpen, priority = false, isFavorite = false,
         />
         <span className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/60 via-black/0 to-black/0 opacity-0 transition-opacity duration-500 group-hover:opacity-100 group-focus-within:opacity-100" />
         <span className="pointer-events-none absolute inset-x-0 bottom-0 translate-y-2 p-4 text-left opacity-0 transition-all duration-500 group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:translate-y-0 group-focus-within:opacity-100">
-          <span className="block truncate text-sm font-medium text-white">{photo.title}</span>
+          <span className="block truncate text-sm font-medium text-white">{label}</span>
           {photo.displayDate && <span className="mt-0.5 block text-xs text-white/75">{formatDate(photo.displayDate, { short: true })}</span>}
         </span>
         {photo.isVideo && (
@@ -61,7 +65,10 @@ function PhotoCard({ photo, index, onOpen, priority = false, isFavorite = false,
       {onToggleFavorite && !selectMode && (
         <button
           type="button"
-          onClick={() => onToggleFavorite(photo.id)}
+          onClick={() => {
+            if (!isFavorite) setBurstKey(Date.now());
+            onToggleFavorite(photo.id);
+          }}
           aria-pressed={isFavorite}
           aria-label={isFavorite ? `Remove ${photo.name} from favorites` : `Add ${photo.name} to favorites`}
           title={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
@@ -72,6 +79,7 @@ function PhotoCard({ photo, index, onOpen, priority = false, isFavorite = false,
           }`}
         >
           <Heart className="h-4 w-4" fill={isFavorite ? 'currentColor' : 'none'} strokeWidth={2} />
+          <HeartBurst burstKey={burstKey} radius={16} />
         </button>
       )}
     </div>

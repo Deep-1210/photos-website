@@ -3,7 +3,7 @@
  *   People: Ravi, Anita Shah
  * "Person:" and "With:" also work, and names can be separated by commas, semicolons, "&" or "and".
  */
-const LABEL_LINE = /^\s*(?:people|person|persons|with)\s*[:\-–]\s*(.+)$/i;
+export const LABEL_LINE = /^\s*(?:people|person|persons|with)\s*[:\-–]\s*(.+)$/i;
 const NAME_SEPARATOR = /\s*(?:,|;|\/|&|\+|\band\b)\s*/i;
 const MAX_NAME_LENGTH = 60;
 
@@ -34,30 +34,6 @@ export function normalizeNames(names) {
 /** Split what an editor typed ("Ravi, Anita & Meera") into names. */
 export function splitNames(text) {
   return normalizeNames(String(text || '').split(NAME_SEPARATOR));
-}
-
-/**
- * Replace the "People:" line in a description, keeping every other line as it was.
- * With no names, the line is removed. Extra "People:" lines are merged into one.
- */
-export function replacePeopleLine(description, names) {
-  const peopleLine = names.length ? `People: ${names.join(', ')}` : null;
-  const output = [];
-  let replaced = false;
-  for (const line of String(description || '').split(/\r?\n/)) {
-    if (LABEL_LINE.test(line)) {
-      if (!replaced && peopleLine) output.push(peopleLine);
-      replaced = true;
-    } else {
-      output.push(line);
-    }
-  }
-  if (!replaced && peopleLine) {
-    while (output.length && !output[output.length - 1].trim()) output.pop();
-    output.push(peopleLine);
-  }
-  while (output.length && !output[output.length - 1].trim()) output.pop();
-  return output.join('\n');
 }
 
 /** Names tagged in a Drive description, de-duplicated (case-insensitive), in the order written. */

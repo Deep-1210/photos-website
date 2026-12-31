@@ -1,4 +1,5 @@
-import { parsePeople, personKey } from './peopleHelpers.js';
+import { personKey } from './peopleHelpers.js';
+import { parseDescription } from './descriptionHelpers.js';
 
 export const PLACEHOLDER_IMAGE = `${import.meta.env.BASE_URL}placeholder.svg`;
 
@@ -45,6 +46,11 @@ export function getFullImageUrl(photo, size = DEFAULT_FULL_SIZE) {
 
 export function getDownloadUrl(photo) {
   return `https://drive.google.com/uc?export=download&id=${encodeURIComponent(photo.id)}`;
+}
+
+/** The original file's bytes through the Drive API (CORS-enabled; used for zip downloads and music). */
+export function getMediaUrl(item, apiKey) {
+  return `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(item.id)}?alt=media&supportsAllDrives=true&key=${encodeURIComponent(apiKey)}`;
 }
 
 export function getDriveViewUrl(photo) {
@@ -95,22 +101,39 @@ function computeAspectRatio(metadata) {
  * Map a raw Drive file resource (image or video) to the shape used across the UI.
  * `album` is the top-level subfolder the file lives in ({ id, name }), or null for the main folder.
  */
+function parseLocation(location) {
+  const latitude = Number(location?.latitude);
+  const longitude = Number(location?.longitude);
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null;
+  if (latitude === 0 && longitude === 0) return null; // a common "no GPS" placeholder
+  return { lat: latitude, lng: longitude };
+}
+
+function buildSearchText({ name, title, albumName, people, caption }) {
+  return `${name} ${title} ${albumName || ''} ${people.join(' ')} ${caption || ''}`.toLowerCase();
+}
+
 export function normalizeMedia(file, album = null) {
   const isVideo = file.mimeType?.startsWith('video/') || false;
+  const isAudio = file.mimeType?.startsWith('audio/') || false;
   const metadata = isVideo ? file.videoMediaMetadata : file.imageMediaMetadata;
   const createdAt = parseIsoDate(file.createdTime);
   const takenAt = isVideo ? null : parseExifTime(file.imageMediaMetadata?.time);
   const title = prettifyFileName(file.name);
-  const people = parsePeople(file.description);
+  const { caption, people, hidden } = parseDescription(file.description);
   return {
     id: file.id,
     name: file.name,
     title,
-    searchText: `${file.name} ${title} ${album?.name || ''} ${people.join(' ')}`.toLowerCase(),
+    searchText: buildSearchText({ name: file.name, title, albumName: album?.name, people, caption }),
+    caption,
+    hidden,
     people,
     peopleKeys: people.map(personKey),
     mimeType: file.mimeType,
     isVideo,
+    isAudio,
+    location: isVideo || isAudio ? null : parseLocation(file.imageMediaMetadata?.location),
     duration: isVideo ? Number(file.videoMediaMetadata?.durationMillis) || null : null,
     albumId: album?.id || null,
     albumName: album?.name || null,
@@ -129,13 +152,15 @@ export function normalizeMedia(file, album = null) {
   };
 }
 
-/** A copy of a photo with a new list of tagged people (keeps search text in step). */
-export function withPeople(photo, people) {
+/** A copy of a photo with new description details ({ caption, people, hidden }), keeping search text in step. */
+export function withMeta(photo, { caption, people, hidden }) {
   return {
     ...photo,
+    caption,
+    hidden,
     people,
     peopleKeys: people.map(personKey),
-    searchText: `${photo.name} ${photo.title} ${photo.albumName || ''} ${people.join(' ')}`.toLowerCase(),
+    searchText: buildSearchText({ ...photo, people, caption }),
   };
 }
 

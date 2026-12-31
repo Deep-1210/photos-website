@@ -45,6 +45,7 @@ export default function RecentPhotos({ photos, status, onOpen }) {
                   viewport={{ once: true }}
                   transition={{ duration: 0.6, delay: Math.min(index, 6) * 0.06 }}
                   onClick={() => onOpen(photo.id)}
+                  data-photo-thumb={photo.id}
                   className="group relative h-80 w-60 shrink-0 cursor-zoom-in snap-start overflow-hidden rounded-3xl bg-sand shadow-soft ring-1 ring-black/5 sm:w-72"
                   aria-label={`Open ${photo.name}`}
                 >

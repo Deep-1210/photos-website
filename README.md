@@ -9,6 +9,13 @@ A premium photo and video gallery (light and dark themes) built with **React + V
 - Recently added carousel
 - **Event albums**: each subfolder of the Drive folder becomes an album with a cover, photo/video counts and date range. Files in deeper subfolders count toward their top-level album. Album links (`…/?album=<id>`) open straight to that album.
 - **People**: tag who is in a photo from Google Drive (see below). Each person gets a card in a People section; clicking it shows every photo they're tagged in. Names are searchable, clickable in the viewer's details panel, and shareable as `…/?person=<name>` links and QR codes.
+- **On this day**: photos taken on today's date in earlier years ("2 years ago"), or from the same week when there are none
+- **Places**: a map of every photo with a GPS location (OpenStreetMap). Nearby photos are grouped into one pin; click to zoom in or open them
+- **Download as zip**: download everything shown (an album, a person, favorites) or a selection, as one zip of the original files, with a progress card and Cancel. Chrome and Edge save straight to disk, so large albums work too
+- **Captions**: any text in a file's Drive description (other than the `People:` line) is shown as the photo's caption, in the viewer and on hover, and is searchable
+- **Hide photos**: editors can hide blurry shots or duplicates from the site without deleting them from Drive
+- **Better slideshow**: Ken Burns, fade, slide or zoom transitions, 3–12 seconds per photo, shuffle, background music (MP3s in the Drive folder, or a song from your device), a title card for albums, and a play button on every album
+- **Animations**: photos grow out of their card into the viewer and shrink back on close, cards glide to their new place when you search, filter or sort, they fade in as you scroll, the hero collage drifts as you scroll, album covers flip through photos on hover, and hearts burst when you favorite. All of it turns off with the device's "reduce motion" setting
 - **Edit tags on the website** (optional): people who can edit the Drive folder sign in with Google and can add or remove names in the viewer, rename or remove a person everywhere, and tag many photos at once with Select mode. Changes are saved to Drive and show up straight away.
 - **Browse by date**: the gallery is sorted by date taken (falling back to upload date), grouped under month headings, with year filter buttons
 - **Videos**: shown with a play badge and duration, and played in the viewer with Google Drive's own player (slideshows skip videos)
@@ -36,12 +43,15 @@ A premium photo and video gallery (light and dark themes) built with **React + V
 │   ├── components/      Navbar, Hero, RecentPhotos, Albums, People, Gallery, PhotoCard, FallbackImage,
 │   │                    SearchBar, LoadingSkeleton, StatusStates, Lightbox, ZoomableImage,
 │   │                    VideoPlayer, ThumbnailStrip, InfoPanel, Slideshow, QrDialog, Toast,
-│   │                    About, Footer, PeopleEditor, PromptDialog, EditorBar, SelectionBar
+│   │                    About, Footer, PeopleEditor, PromptDialog, EditorBar, SelectionBar,
+│   │                    OnThisDay, Places, MapView, PhotoFlight, DownloadPanel, CaptionEditor, HeartBurst
 │   ├── services/        googleDriveService.js (reading Drive), libraryCache.js,
 │   │                    driveAuth.js (Google sign-in), driveTagService.js (saving tags)
 │   ├── hooks/           useDrivePhotos, useInfiniteScroll, useFavorites, useTheme, useInstallPrompt,
 │   │                    useDriveAuth
-│   ├── utils/           imageHelpers.js, albumHelpers.js, peopleHelpers.js, shareHelpers.js, async.js
+│   ├── utils/           imageHelpers.js, albumHelpers.js, peopleHelpers.js, descriptionHelpers.js,
+│   │                    shareHelpers.js, async.js, memoriesHelpers.js, flightHelpers.js, scrollLock.js,
+│   │                    zipDownload.js, zipPicker.js
 │   ├── App.jsx, main.jsx, index.css
 ├── .env.example
 ├── index.html
@@ -92,12 +102,31 @@ Tips:
 - You can also edit tags from the website itself. See the next section.
 - Tagging people records who appears in which photo. For office or family albums, it's good practice to ask people first.
 
+### Captions and hidden photos
+
+The same Description box holds a caption and a hidden flag:
+
+```
+Cutting the cake together
+People: Ravi, Anita Shah
+Hidden: yes
+```
+
+- Any other text becomes the caption. It shows in the viewer and on hover, and search finds it. **Note:** text that was already in your descriptions now appears as captions too.
+- `Hidden: yes` keeps a photo off the website. Editors who are signed in see a **Hidden** tab in the gallery to bring photos back. The folder is still public, so anyone who opens it in Google Drive can still see hidden files. Hiding only tidies up the website.
+
+### Slideshow music
+
+Put MP3 (or other audio) files in the Drive folder. They don't appear in the gallery; instead they are offered under **Music** in the slideshow settings (the ♫ / ⚙ button). Visitors can also pick a song from their own device.
+
 ## Editing tags from the website (optional)
 
 With a Google OAuth Client ID configured, a small **Editor sign in** link appears in the footer. Visitors who aren't signed in see no editing controls.
 
 Once signed in:
 - **In the viewer**: open the details panel (`I`). Click **×** on a name to remove it, or type a name and press **Add**. Separate several names with commas.
+- **Captions**: in the viewer's details panel, **Add a caption** / **Edit caption** (Ctrl+Enter saves).
+- **Hide**: **Hide from the site** in the details panel, or select photos and press **Hide**. Hidden photos are listed in the gallery's **Hidden** tab, where **Show on the site** or **Unhide** brings them back.
 - **On a person's page**: **Rename** fixes a spelling in every photo, and renaming to an existing person merges the two. **Remove tag** takes the name off every photo. The photos themselves are never deleted.
 - **Select mode**: click **Select** above the gallery, pick photos (or **Select all**), then **Add people** or **Remove person**. Press `Esc` to leave.
 
@@ -211,6 +240,9 @@ If every URL for an image fails, the app shows `public/placeholder.svg`.
 | "Sign-in isn't set up" / no Editor sign in link | Add `VITE_GOOGLE_CLIENT_ID` and rebuild. |
 | Sign-in popup says "Access blocked" or "redirect_uri_mismatch" | Add the site's origin to the OAuth client's Authorized JavaScript origins, and add the account as a test user. |
 | "You don't have permission to edit this photo" | Share the Drive folder with that Google account as an Editor. |
+| The map is missing | Only photos with GPS data get a pin. Phones usually record it; cameras and screenshots often don't, and some apps remove it when sharing. |
+| Zip download fails or is very slow | The original files come straight from Drive. On browsers other than Chrome/Edge the whole zip is built in memory, so download big albums in parts there. |
+| Slideshow music doesn't play | Check that the audio file is in the shared folder and that the browser tab isn't muted. |
 | Old photos still show after deleting them | The saved copy is replaced as soon as the background refresh finishes; refresh once more. |
 
 ## Customising

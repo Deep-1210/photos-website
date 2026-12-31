@@ -1,5 +1,6 @@
 import { motion } from 'framer-motion';
-import { Calendar, Camera, Clock, ExternalLink, FileImage, FolderOpen, HardDrive, Maximize2, Upload, Users, X } from 'lucide-react';
+import { Calendar, Camera, Clock, ExternalLink, Eye, EyeOff, FileImage, FolderOpen, HardDrive, LoaderCircle, MapPin, Maximize2, MessageSquareText, Upload, Users, X } from 'lucide-react';
+import CaptionEditor from './CaptionEditor.jsx';
 import PeopleEditor from './PeopleEditor.jsx';
 import { formatBytes, formatDate, formatDuration, formatImageType, getDriveViewUrl } from '../utils/imageHelpers.js';
 
@@ -18,6 +19,8 @@ function Row({ icon: Icon, label, children }) {
 }
 
 export default function InfoPanel({ photo, onClose, onOpenPerson, editor }) {
+  const canEdit = Boolean(editor?.isSignedIn);
+  const busy = Boolean(editor?.busyIds?.has(photo.id));
   const megapixels = photo.width && photo.height ? ((photo.width * photo.height) / 1e6).toFixed(1) : null;
 
   return (
@@ -37,6 +40,11 @@ export default function InfoPanel({ photo, onClose, onOpenPerson, editor }) {
       </div>
 
       <dl className="mt-3 divide-y divide-white/10">
+        {(photo.caption || canEdit) && (
+          <Row icon={MessageSquareText} label="Caption">
+            <CaptionEditor key={photo.id} photo={photo} editor={editor} />
+          </Row>
+        )}
         <Row icon={FileImage} label="File name">
           {photo.name}
         </Row>
@@ -76,6 +84,18 @@ export default function InfoPanel({ photo, onClose, onOpenPerson, editor }) {
             {[formatImageType(photo.mimeType), formatBytes(photo.size)].filter(Boolean).join(' · ')}
           </Row>
         )}
+        {photo.location && (
+          <Row icon={MapPin} label="Location">
+            <a
+              href={`https://www.google.com/maps?q=${photo.location.lat},${photo.location.lng}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline decoration-white/30 underline-offset-4 hover:decoration-white"
+            >
+              {photo.location.lat.toFixed(5)}, {photo.location.lng.toFixed(5)}
+            </a>
+          </Row>
+        )}
         {photo.camera && (
           <Row icon={Camera} label="Camera">
             {photo.camera}
@@ -92,6 +112,21 @@ export default function InfoPanel({ photo, onClose, onOpenPerson, editor }) {
         <ExternalLink className="h-4 w-4" />
         Open in Google Drive
       </a>
+
+      {canEdit && (
+        <div className="mt-6 rounded-2xl border border-white/10 p-4">
+          <p className="text-xs text-white/55">{photo.hidden ? 'This photo is hidden. Only editors can see it.' : 'Hide blurry shots or duplicates. The file stays in Drive.'}</p>
+          <button
+            type="button"
+            onClick={() => editor.setHidden([photo.id], !photo.hidden)}
+            disabled={busy}
+            className="mt-3 inline-flex cursor-pointer items-center gap-2 rounded-full bg-white/10 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-white/20 disabled:opacity-50"
+          >
+            {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : photo.hidden ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+            {photo.hidden ? 'Show on the site' : 'Hide from the site'}
+          </button>
+        </div>
+      )}
     </motion.aside>
   );
 }

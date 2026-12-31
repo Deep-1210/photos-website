@@ -5,6 +5,8 @@ import ZoomableImage from './ZoomableImage.jsx';
 import VideoPlayer from './VideoPlayer.jsx';
 import ThumbnailStrip from './ThumbnailStrip.jsx';
 import InfoPanel from './InfoPanel.jsx';
+import HeartBurst from './HeartBurst.jsx';
+import { lockScroll } from '../utils/scrollLock.js';
 import { formatCount, formatDate, getDownloadUrl, getDriveViewUrl, getFullImageUrl, preloadImage } from '../utils/imageHelpers.js';
 import { getPhotoShareUrl, sharePhotoLink } from '../utils/shareHelpers.js';
 
@@ -20,8 +22,9 @@ const SHARE_MESSAGES = {
   failed: 'Couldn’t copy the link',
 };
 
-export default function Lightbox({ photos, index, onClose, onNavigate, onStartSlideshow, favoriteIds, onToggleFavorite, onToast, onShowQr, canSlideshow, onOpenPerson, editor }) {
+export default function Lightbox({ photos, index, onClose, onNavigate, onStartSlideshow, favoriteIds, onToggleFavorite, onToast, onShowQr, canSlideshow, onOpenPerson, editor, stageHidden = false }) {
   const [direction, setDirection] = useState(0);
+  const [burstKey, setBurstKey] = useState(0);
   const [infoOpen, setInfoOpen] = useState(() => typeof window !== 'undefined' && window.innerWidth >= 1280);
   const [zoomed, setZoomed] = useState(false);
   const zoomRef = useRef(null);
@@ -54,8 +57,12 @@ export default function Lightbox({ photos, index, onClose, onNavigate, onStartSl
     [index, onNavigate],
   );
 
+  // The parent animates the photo back into its card unless it is zoomed in.
+  const handleClose = useCallback(() => onClose({ zoomed: Boolean(zoomRef.current?.isZoomed?.()) }), [onClose]);
+
   const toggleFavorite = useCallback(() => {
     if (!photo) return;
+    if (!isFavorite) setBurstKey(Date.now());
     onToast(isFavorite ? 'Removed from favorites' : 'Added to favorites');
     onToggleFavorite(photo.id);
   }, [photo, isFavorite, onToggleFavorite, onToast]);
@@ -84,7 +91,7 @@ export default function Lightbox({ photos, index, onClose, onNavigate, onStartSl
           break;
         case 'Escape':
           if (zoomRef.current?.isZoomed()) zoomRef.current.reset();
-          else onClose();
+          else handleClose();
           break;
         case '+':
         case '=':
@@ -107,15 +114,9 @@ export default function Lightbox({ photos, index, onClose, onNavigate, onStartSl
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [go, onClose, toggleFavorite]);
+  }, [go, handleClose, toggleFavorite]);
 
-  useEffect(() => {
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = previous;
-    };
-  }, []);
+  useEffect(() => lockScroll(), []);
 
   // Preload neighbours so next/previous feel instant.
   useEffect(() => {
@@ -144,6 +145,7 @@ export default function Lightbox({ photos, index, onClose, onNavigate, onStartSl
             {photo.name}
           </p>
           <p className="mt-0.5 flex items-center gap-3 text-xs text-white/55">
+            {photo.hidden && <span className="rounded-full bg-amber-300/15 px-2 py-0.5 font-medium text-amber-200">Hidden</span>}
             <span>
               {formatCount(index + 1)} / {formatCount(total)}
             </span>
@@ -160,7 +162,7 @@ export default function Lightbox({ photos, index, onClose, onNavigate, onStartSl
           <button
             type="button"
             onClick={toggleFavorite}
-            className={`icon-btn-dark ${isFavorite ? 'text-rose-400 hover:text-rose-300' : ''}`}
+            className={`icon-btn-dark relative ${isFavorite ? 'text-rose-400 hover:text-rose-300' : ''}`}
             aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
             aria-pressed={isFavorite}
             title={isFavorite ? 'Remove from favorites (F)' : 'Add to favorites (F)'}
@@ -168,6 +170,7 @@ export default function Lightbox({ photos, index, onClose, onNavigate, onStartSl
             <motion.span key={String(isFavorite)} initial={{ scale: 0.6 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 500, damping: 15 }}>
               <Heart className="h-4.5 w-4.5" fill={isFavorite ? 'currentColor' : 'none'} />
             </motion.span>
+            <HeartBurst burstKey={burstKey} radius={20} />
           </button>
           <button type="button" onClick={share} className="icon-btn-dark" aria-label="Copy link to this photo" title="Copy link">
             <Link className="h-4.5 w-4.5" />
@@ -221,7 +224,7 @@ export default function Lightbox({ photos, index, onClose, onNavigate, onStartSl
           >
             <ExternalLink className="h-4.5 w-4.5" />
           </a>
-          <button type="button" onClick={onClose} className="icon-btn-dark ml-1 bg-white/10" aria-label="Close viewer" title="Close (Esc)">
+          <button type="button" onClick={handleClose} className="icon-btn-dark ml-1 bg-white/10" aria-label="Close viewer" title="Close (Esc)">
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -240,11 +243,14 @@ export default function Lightbox({ photos, index, onClose, onNavigate, onStartSl
               transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
               className="h-full w-full"
             >
-              {isVideo ? (
-                <VideoPlayer photo={photo} />
-              ) : (
-                <ZoomableImage ref={zoomRef} photo={photo} onSwipe={go} onBackdropTap={onClose} onZoomChange={setZoomed} />
-              )}
+              {/* Hidden while the opening animation flies the photo into place. */}
+              <div className="h-full w-full transition-opacity duration-200" style={{ opacity: stageHidden ? 0 : 1 }}>
+                {isVideo ? (
+                  <VideoPlayer photo={photo} />
+                ) : (
+                  <ZoomableImage ref={zoomRef} photo={photo} onSwipe={go} onBackdropTap={handleClose} onZoomChange={setZoomed} />
+                )}
+              </div>
             </motion.div>
           </AnimatePresence>
 
@@ -268,6 +274,21 @@ export default function Lightbox({ photos, index, onClose, onNavigate, onStartSl
               </button>
             </>
           )}
+
+          <AnimatePresence>
+            {photo.caption && !zoomed && !stageHidden && (
+              <motion.p
+                key={photo.id}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.35, delay: 0.1 }}
+                className="pointer-events-none absolute inset-x-0 bottom-5 mx-auto line-clamp-2 w-fit max-w-[min(88%,42rem)] rounded-2xl bg-black/55 px-4 py-2 text-center text-sm leading-relaxed text-white/90 backdrop-blur-md"
+              >
+                {photo.caption}
+              </motion.p>
+            )}
+          </AnimatePresence>
 
           {zoomed && (
             <button

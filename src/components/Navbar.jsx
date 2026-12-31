@@ -2,12 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Camera, Download, Heart, Menu, Moon, Search, Sun, X } from 'lucide-react';
 
-function buildNavLinks(hasAlbums, hasPeople) {
+function buildNavLinks(hasAlbums, hasPeople, hasPlaces) {
   return [
     { label: 'Home', href: '#home' },
     { label: 'All Photos', href: '#gallery' },
     { label: 'Events', href: hasAlbums ? '#albums' : '#recent' },
     ...(hasPeople ? [{ label: 'People', href: '#people' }] : []),
+    ...(hasPlaces ? [{ label: 'Places', href: '#places' }] : []),
     { label: 'About', href: '#about' },
   ];
 }
@@ -16,8 +17,8 @@ const iconButtonClass = 'relative flex h-10 w-10 cursor-pointer items-center jus
 
 const MENU_ANIMATION_MS = 300;
 
-export default function Navbar({ onSearchClick, onFavoritesClick, favoritesCount = 0, hasAlbums = false, hasPeople = false, theme, onToggleTheme, canInstall, onInstall }) {
-  const navLinks = useMemo(() => buildNavLinks(hasAlbums, hasPeople), [hasAlbums, hasPeople]);
+export default function Navbar({ onSearchClick, onFavoritesClick, favoritesCount = 0, hasAlbums = false, hasPeople = false, hasPlaces = false, theme, onToggleTheme, canInstall, onInstall }) {
+  const navLinks = useMemo(() => buildNavLinks(hasAlbums, hasPeople, hasPlaces), [hasAlbums, hasPeople, hasPlaces]);
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [active, setActive] = useState('#home');

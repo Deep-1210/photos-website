@@ -245,6 +245,7 @@ const ZoomableImage = forwardRef(function ZoomableImage({ photo, onSwipe, onBack
   return (
     <div
       ref={containerRef}
+      data-viewer-stage=""
       className="relative h-full w-full touch-none select-none overflow-hidden"
       style={{ cursor: failed ? 'default' : cursor }}
       onPointerDown={failed ? undefined : handlePointerDown}
