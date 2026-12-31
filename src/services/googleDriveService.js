@@ -1,4 +1,5 @@
 import { normalizeMedia } from '../utils/imageHelpers.js';
+import { runWithConcurrency } from '../utils/async.js';
 
 const DRIVE_FILES_ENDPOINT = 'https://www.googleapis.com/drive/v3/files';
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
@@ -115,18 +116,6 @@ async function listFolder({ apiKey, folderId, signal }) {
     pages += 1;
   } while (pageToken && pages < MAX_PAGES_PER_FOLDER);
   return files;
-}
-
-async function runWithConcurrency(items, limit, worker) {
-  let next = 0;
-  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
-    while (next < items.length) {
-      const item = items[next];
-      next += 1;
-      await worker(item);
-    }
-  });
-  await Promise.all(runners);
 }
 
 const isFolder = (file) => file.mimeType === FOLDER_MIME;

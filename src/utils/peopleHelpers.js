@@ -17,6 +17,49 @@ export function personKey(name) {
     .replace(/^-+|-+$/g, '');
 }
 
+/** Clean up a list of names: trim, collapse spaces, drop "@", remove duplicates (case-insensitive). */
+export function normalizeNames(names) {
+  const result = [];
+  const seen = new Set();
+  for (const raw of names) {
+    const name = String(raw || '').replace(/^[@#]/, '').replace(/\s+/g, ' ').trim();
+    const key = name && personKey(name);
+    if (!key || name.length > MAX_NAME_LENGTH || seen.has(key)) continue;
+    seen.add(key);
+    result.push(name);
+  }
+  return result;
+}
+
+/** Split what an editor typed ("Ravi, Anita & Meera") into names. */
+export function splitNames(text) {
+  return normalizeNames(String(text || '').split(NAME_SEPARATOR));
+}
+
+/**
+ * Replace the "People:" line in a description, keeping every other line as it was.
+ * With no names, the line is removed. Extra "People:" lines are merged into one.
+ */
+export function replacePeopleLine(description, names) {
+  const peopleLine = names.length ? `People: ${names.join(', ')}` : null;
+  const output = [];
+  let replaced = false;
+  for (const line of String(description || '').split(/\r?\n/)) {
+    if (LABEL_LINE.test(line)) {
+      if (!replaced && peopleLine) output.push(peopleLine);
+      replaced = true;
+    } else {
+      output.push(line);
+    }
+  }
+  if (!replaced && peopleLine) {
+    while (output.length && !output[output.length - 1].trim()) output.pop();
+    output.push(peopleLine);
+  }
+  while (output.length && !output[output.length - 1].trim()) output.pop();
+  return output.join('\n');
+}
+
 /** Names tagged in a Drive description, de-duplicated (case-insensitive), in the order written. */
 export function parsePeople(description) {
   if (!description) return [];

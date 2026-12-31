@@ -1,19 +1,27 @@
 import { memo, useMemo, useState } from 'react';
-import { Heart, Play } from 'lucide-react';
+import { Check, Heart, Play } from 'lucide-react';
 import { formatDate, formatDuration, getThumbnailSources } from '../utils/imageHelpers.js';
 import FallbackImage from './FallbackImage.jsx';
 
-function PhotoCard({ photo, index, onOpen, priority = false, isFavorite = false, onToggleFavorite }) {
+function PhotoCard({ photo, index, onOpen, priority = false, isFavorite = false, onToggleFavorite, selectMode = false, selected = false, onToggleSelect }) {
   const sources = useMemo(() => getThumbnailSources(photo, 640), [photo]);
   const [naturalRatio, setNaturalRatio] = useState(null);
   const ratio = photo.aspectRatio || naturalRatio;
 
   return (
     <div
-      className="group relative w-full overflow-hidden rounded-2xl bg-sand shadow-soft ring-1 ring-black/[0.04] transition-all duration-500 ease-out hover:-translate-y-1 hover:shadow-lift"
+      className={`group relative w-full overflow-hidden rounded-2xl bg-sand shadow-soft transition-all duration-500 ease-out hover:-translate-y-1 hover:shadow-lift ${
+        selected ? 'ring-4 ring-accent ring-offset-2 ring-offset-canvas' : 'ring-1 ring-black/[0.04]'
+      }`}
       style={ratio ? { aspectRatio: String(ratio) } : { minHeight: '14rem' }}
     >
-      <button type="button" onClick={() => onOpen(index)} className="absolute inset-0 block h-full w-full cursor-zoom-in" aria-label={`Open ${photo.name}`}>
+      <button
+        type="button"
+        onClick={() => (selectMode ? onToggleSelect(photo.id) : onOpen(index))}
+        className={`absolute inset-0 block h-full w-full ${selectMode ? 'cursor-pointer' : 'cursor-zoom-in'}`}
+        aria-label={selectMode ? `${selected ? 'Deselect' : 'Select'} ${photo.name}` : `Open ${photo.name}`}
+        aria-pressed={selectMode ? selected : undefined}
+      >
         {!ratio && <span className="skeleton absolute inset-0" aria-hidden="true" />}
         <FallbackImage
           sources={sources}
@@ -24,7 +32,7 @@ function PhotoCard({ photo, index, onOpen, priority = false, isFavorite = false,
             const { naturalWidth, naturalHeight } = event.currentTarget;
             if (!photo.aspectRatio && naturalWidth && naturalHeight) setNaturalRatio(naturalWidth / naturalHeight);
           }}
-          className="absolute inset-0 h-full w-full object-cover transition-transform duration-[900ms] ease-out group-hover:scale-[1.04]"
+          className={`absolute inset-0 h-full w-full object-cover transition-transform duration-[900ms] ease-out ${selected ? 'scale-[0.97]' : 'group-hover:scale-[1.04]'}`}
         />
         <span className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/60 via-black/0 to-black/0 opacity-0 transition-opacity duration-500 group-hover:opacity-100 group-focus-within:opacity-100" />
         <span className="pointer-events-none absolute inset-x-0 bottom-0 translate-y-2 p-4 text-left opacity-0 transition-all duration-500 group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:translate-y-0 group-focus-within:opacity-100">
@@ -39,7 +47,18 @@ function PhotoCard({ photo, index, onOpen, priority = false, isFavorite = false,
         )}
       </button>
 
-      {onToggleFavorite && (
+      {selectMode && (
+        <span
+          className={`pointer-events-none absolute right-2.5 top-2.5 flex h-7 w-7 items-center justify-center rounded-full border-2 transition-all duration-200 ${
+            selected ? 'border-accent bg-accent text-white' : 'border-white/90 bg-black/20 text-transparent'
+          }`}
+          aria-hidden="true"
+        >
+          <Check className="h-4 w-4" strokeWidth={3} />
+        </span>
+      )}
+
+      {onToggleFavorite && !selectMode && (
         <button
           type="button"
           onClick={() => onToggleFavorite(photo.id)}

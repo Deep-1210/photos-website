@@ -129,6 +129,16 @@ export function normalizeMedia(file, album = null) {
   };
 }
 
+/** A copy of a photo with a new list of tagged people (keeps search text in step). */
+export function withPeople(photo, people) {
+  return {
+    ...photo,
+    people,
+    peopleKeys: people.map(personKey),
+    searchText: `${photo.name} ${photo.title} ${photo.albumName || ''} ${people.join(' ')}`.toLowerCase(),
+  };
+}
+
 /** 83000 ms → "1:23" */
 export function formatDuration(ms) {
   if (!ms) return '';

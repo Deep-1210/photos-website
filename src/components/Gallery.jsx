@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowLeft, ArrowUpDown, Heart, Images, LoaderCircle, Play, QrCode, Shuffle } from 'lucide-react';
+import { ArrowLeft, ArrowUpDown, Heart, Images, LoaderCircle, Pencil, Play, QrCode, Shuffle, SquareCheckBig, Trash2 } from 'lucide-react';
 import PhotoCard from './PhotoCard.jsx';
 import SearchBar from './SearchBar.jsx';
 import LoadingSkeleton from './LoadingSkeleton.jsx';
@@ -107,6 +107,13 @@ export default function Gallery({
   yearOptions,
   activeYear,
   onYearChange,
+  canEdit = false,
+  selectMode = false,
+  selectedIds,
+  onToggleSelectMode,
+  onToggleSelect,
+  onRenamePerson,
+  onRemovePerson,
 }) {
   const columnCount = useColumnCount();
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
@@ -189,6 +196,9 @@ export default function Gallery({
                           priority={index < columnCount}
                           isFavorite={favoriteIds.has(photo.id)}
                           onToggleFavorite={onToggleFavorite}
+                          selectMode={selectMode}
+                          selected={selectMode && selectedIds.has(photo.id)}
+                          onToggleSelect={onToggleSelect}
                         />
                       </motion.div>
                     ))}
@@ -251,11 +261,36 @@ export default function Gallery({
                 </span>
               )}
             </p>
+            {canEdit && collection?.kind === 'person' && (
+              <div className="mt-4 flex gap-2">
+                <button type="button" onClick={onRenamePerson} className="btn-ghost py-2">
+                  <Pencil className="h-3.5 w-3.5" />
+                  Rename
+                </button>
+                <button type="button" onClick={onRemovePerson} className="btn-ghost py-2 hover:!border-red-300 hover:text-red-600">
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Remove tag
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <SearchBar ref={searchRef} value={query} onChange={onQueryChange} resultCount={resultLabel} />
             <div className="flex gap-2">
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={onToggleSelectMode}
+                  disabled={!isReady || !photos.length}
+                  aria-pressed={selectMode}
+                  className={`btn-ghost h-12 flex-1 sm:flex-none ${selectMode ? '!border-accent !bg-accent-soft' : ''}`}
+                  title="Select photos to tag several at once"
+                >
+                  <SquareCheckBig className="h-4 w-4" />
+                  {selectMode ? 'Selecting' : 'Select'}
+                </button>
+              )}
               <button type="button" onClick={onToggleSort} disabled={!isReady || !libraryCount} className="btn-ghost h-12 flex-1 sm:flex-none" title="Change sort order">
                 <ArrowUpDown className="h-4 w-4" />
                 {sortOrder === 'newest' ? 'Newest' : 'Oldest'}

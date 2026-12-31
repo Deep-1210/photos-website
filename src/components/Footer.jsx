@@ -1,4 +1,4 @@
-import { ArrowUp, AtSign, Camera, Download, Globe, Mail, QrCode } from 'lucide-react';
+import { ArrowUp, AtSign, Camera, Download, Globe, LogIn, LogOut, Mail, QrCode } from 'lucide-react';
 
 // Replace the "#" hrefs with your real profile links.
 const SOCIAL_LINKS = [
@@ -8,7 +8,7 @@ const SOCIAL_LINKS = [
   { label: 'Email', href: '#', icon: Mail },
 ];
 
-export default function Footer({ onShareSite, canInstall, onInstall }) {
+export default function Footer({ onShareSite, canInstall, onInstall, editor }) {
   const year = new Date().getFullYear();
 
   return (
@@ -63,7 +63,21 @@ export default function Footer({ onShareSite, canInstall, onInstall }) {
         </div>
       </div>
       <div className="border-t border-line">
-        <p className="mx-auto max-w-7xl px-5 py-6 text-xs text-muted sm:px-8">© {year} Memories. All photographs belong to their respective owners.</p>
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-5 py-6 text-xs text-muted sm:px-8">
+          <p>© {year} Memories. All photographs belong to their respective owners.</p>
+          {editor?.enabled &&
+            (editor.isSignedIn ? (
+              <button type="button" onClick={editor.signOut} className="inline-flex cursor-pointer items-center gap-1.5 hover:text-ink">
+                <LogOut className="h-3.5 w-3.5" />
+                Sign out of editing
+              </button>
+            ) : (
+              <button type="button" onClick={editor.signIn} disabled={editor.signingIn} className="inline-flex cursor-pointer items-center gap-1.5 hover:text-ink">
+                <LogIn className="h-3.5 w-3.5" />
+                {editor.signingIn ? 'Signing in…' : 'Editor sign in'}
+              </button>
+            ))}
+        </div>
       </div>
     </footer>
   );

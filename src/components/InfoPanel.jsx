@@ -1,5 +1,6 @@
 import { motion } from 'framer-motion';
 import { Calendar, Camera, Clock, ExternalLink, FileImage, FolderOpen, HardDrive, Maximize2, Upload, Users, X } from 'lucide-react';
+import PeopleEditor from './PeopleEditor.jsx';
 import { formatBytes, formatDate, formatDuration, formatImageType, getDriveViewUrl } from '../utils/imageHelpers.js';
 
 const timeFormatter = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
@@ -16,7 +17,7 @@ function Row({ icon: Icon, label, children }) {
   );
 }
 
-export default function InfoPanel({ photo, onClose, onOpenPerson }) {
+export default function InfoPanel({ photo, onClose, onOpenPerson, editor }) {
   const megapixels = photo.width && photo.height ? ((photo.width * photo.height) / 1e6).toFixed(1) : null;
 
   return (
@@ -39,21 +40,9 @@ export default function InfoPanel({ photo, onClose, onOpenPerson }) {
         <Row icon={FileImage} label="File name">
           {photo.name}
         </Row>
-        {photo.people?.length > 0 && (
+        {(photo.people?.length > 0 || editor?.enabled) && (
           <Row icon={Users} label="People">
-            <span className="flex flex-wrap gap-1.5 pt-0.5">
-              {photo.people.map((name, i) => (
-                <button
-                  key={photo.peopleKeys[i]}
-                  type="button"
-                  onClick={() => onOpenPerson?.(photo.peopleKeys[i])}
-                  className="cursor-pointer rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-white transition-colors hover:bg-white/20"
-                  title={`See all photos of ${name}`}
-                >
-                  {name}
-                </button>
-              ))}
-            </span>
+            <PeopleEditor photo={photo} editor={editor} onOpenPerson={onOpenPerson} />
           </Row>
         )}
         {photo.albumName && (

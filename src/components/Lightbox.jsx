@@ -20,7 +20,7 @@ const SHARE_MESSAGES = {
   failed: 'Couldn’t copy the link',
 };
 
-export default function Lightbox({ photos, index, onClose, onNavigate, onStartSlideshow, favoriteIds, onToggleFavorite, onToast, onShowQr, canSlideshow, onOpenPerson }) {
+export default function Lightbox({ photos, index, onClose, onNavigate, onStartSlideshow, favoriteIds, onToggleFavorite, onToast, onShowQr, canSlideshow, onOpenPerson, editor }) {
   const [direction, setDirection] = useState(0);
   const [infoOpen, setInfoOpen] = useState(() => typeof window !== 'undefined' && window.innerWidth >= 1280);
   const [zoomed, setZoomed] = useState(false);
@@ -69,6 +69,12 @@ export default function Lightbox({ photos, index, onClose, onNavigate, onStartSl
   useEffect(() => {
     const handleKey = (event) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target;
+      const typing = target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+      if (typing) {
+        if (event.key === 'Escape') target.blur();
+        return;
+      }
       switch (event.key) {
         case 'ArrowRight':
           go(1);
@@ -274,7 +280,7 @@ export default function Lightbox({ photos, index, onClose, onNavigate, onStartSl
           )}
         </div>
 
-        <AnimatePresence>{infoOpen && <InfoPanel key="info" photo={photo} onClose={() => setInfoOpen(false)} onOpenPerson={onOpenPerson} />}</AnimatePresence>
+        <AnimatePresence>{infoOpen && <InfoPanel key="info" photo={photo} onClose={() => setInfoOpen(false)} onOpenPerson={onOpenPerson} editor={editor} />}</AnimatePresence>
       </div>
 
       <ThumbnailStrip photos={photos} index={index} onSelect={jumpTo} />

@@ -34,6 +34,7 @@ jobs:
         env:
           VITE_GOOGLE_API_KEY: ${{ secrets.VITE_GOOGLE_API_KEY }}
           VITE_DRIVE_FOLDER_ID: ${{ secrets.VITE_DRIVE_FOLDER_ID }}
+          VITE_GOOGLE_CLIENT_ID: ${{ secrets.VITE_GOOGLE_CLIENT_ID }}
         run: |
           if [ -z "$VITE_GOOGLE_API_KEY" ] || [ -z "$VITE_DRIVE_FOLDER_ID" ]; then
             echo "::warning::VITE_GOOGLE_API_KEY or VITE_DRIVE_FOLDER_ID secret is missing. The site will show the 'not configured' screen. Add them under Settings > Secrets and variables > Actions."
@@ -43,6 +44,7 @@ jobs:
         env:
           VITE_GOOGLE_API_KEY: ${{ secrets.VITE_GOOGLE_API_KEY }}
           VITE_DRIVE_FOLDER_ID: ${{ secrets.VITE_DRIVE_FOLDER_ID }}
+          VITE_GOOGLE_CLIENT_ID: ${{ secrets.VITE_GOOGLE_CLIENT_ID }}
         run: npm run build
 
       - name: Upload Pages artifact

@@ -9,6 +9,7 @@ A premium photo and video gallery (light and dark themes) built with **React + V
 - Recently added carousel
 - **Event albums**: each subfolder of the Drive folder becomes an album with a cover, photo/video counts and date range. Files in deeper subfolders count toward their top-level album. Album links (`…/?album=<id>`) open straight to that album.
 - **People**: tag who is in a photo from Google Drive (see below). Each person gets a card in a People section; clicking it shows every photo they're tagged in. Names are searchable, clickable in the viewer's details panel, and shareable as `…/?person=<name>` links and QR codes.
+- **Edit tags on the website** (optional): people who can edit the Drive folder sign in with Google and can add or remove names in the viewer, rename or remove a person everywhere, and tag many photos at once with Select mode. Changes are saved to Drive and show up straight away.
 - **Browse by date**: the gallery is sorted by date taken (falling back to upload date), grouped under month headings, with year filter buttons
 - **Videos**: shown with a play badge and duration, and played in the viewer with Google Drive's own player (slideshows skip videos)
 - **Faster repeat visits**: the photo list is saved in the browser and shown instantly, then refreshed from Drive in the background, with a "N new photos added" notice
@@ -35,10 +36,12 @@ A premium photo and video gallery (light and dark themes) built with **React + V
 │   ├── components/      Navbar, Hero, RecentPhotos, Albums, People, Gallery, PhotoCard, FallbackImage,
 │   │                    SearchBar, LoadingSkeleton, StatusStates, Lightbox, ZoomableImage,
 │   │                    VideoPlayer, ThumbnailStrip, InfoPanel, Slideshow, QrDialog, Toast,
-│   │                    About, Footer
-│   ├── services/        googleDriveService.js (all Drive API code), libraryCache.js
-│   ├── hooks/           useDrivePhotos, useInfiniteScroll, useFavorites, useTheme, useInstallPrompt
-│   ├── utils/           imageHelpers.js, albumHelpers.js, peopleHelpers.js, shareHelpers.js
+│   │                    About, Footer, PeopleEditor, PromptDialog, EditorBar, SelectionBar
+│   ├── services/        googleDriveService.js (reading Drive), libraryCache.js,
+│   │                    driveAuth.js (Google sign-in), driveTagService.js (saving tags)
+│   ├── hooks/           useDrivePhotos, useInfiniteScroll, useFavorites, useTheme, useInstallPrompt,
+│   │                    useDriveAuth
+│   ├── utils/           imageHelpers.js, albumHelpers.js, peopleHelpers.js, shareHelpers.js, async.js
 │   ├── App.jsx, main.jsx, index.css
 ├── .env.example
 ├── index.html
@@ -86,7 +89,33 @@ Tips:
 - Capital letters don't matter (`ravi` and `Ravi` are the same person), but spelling does: `Ravi` and `Ravee` would be two people.
 - A group photo can list any number of names; it appears under each person.
 - Only people who can edit the Drive folder can change descriptions.
+- You can also edit tags from the website itself. See the next section.
 - Tagging people records who appears in which photo. For office or family albums, it's good practice to ask people first.
+
+## Editing tags from the website (optional)
+
+With a Google OAuth Client ID configured, a small **Editor sign in** link appears in the footer. Visitors who aren't signed in see no editing controls.
+
+Once signed in:
+- **In the viewer**: open the details panel (`I`). Click **×** on a name to remove it, or type a name and press **Add**. Separate several names with commas.
+- **On a person's page**: **Rename** fixes a spelling in every photo, and renaming to an existing person merges the two. **Remove tag** takes the name off every photo. The photos themselves are never deleted.
+- **Select mode**: click **Select** above the gallery, pick photos (or **Select all**), then **Add people** or **Remove person**. Press `Esc` to leave.
+
+Every change is written to the photo's description in Drive, so it is the same as editing it by hand. Only the `People:` line is changed, and other text in the description is kept. Changes appear on the site straight away.
+
+**Who can edit?** Google Drive decides. A signed-in person who only has view access to the folder gets "You don't have permission to edit this photo". The sign-in only grants access to file details (names, descriptions), not file contents. The token is kept in memory, so signing in again is needed after about an hour or a page reload.
+
+### One-time setup
+
+1. In [Google Cloud Console](https://console.cloud.google.com/), open the same project as your API key.
+2. **APIs & Services → OAuth consent screen**: choose **External**, fill in the app name and your email, and leave it in **Testing** mode. Under **Test users**, add the Google account of everyone who should be able to edit (up to 100).
+3. **APIs & Services → Credentials → Create credentials → OAuth client ID**:
+   - Application type: **Web application**
+   - **Authorized JavaScript origins**: `http://localhost:5173` and `https://<your-username>.github.io` (origins only, no path)
+4. Copy the **Client ID** (it ends in `.apps.googleusercontent.com`) into `.env` as `VITE_GOOGLE_CLIENT_ID` and restart `npm run dev`.
+5. For GitHub Pages, add it as a repository secret named `VITE_GOOGLE_CLIENT_ID` too, then re-run the workflow.
+
+While the app is in Testing mode, Google shows a "Google hasn't verified this app" screen at sign-in. Click **Continue**. That is expected for a private tool and needs no review by Google.
 
 ## 3. Configure environment variables
 
@@ -147,6 +176,7 @@ The workflow in `.github/workflows/deploy.yml` builds and deploys the site on ev
 3. In the repository, open **Settings → Secrets and variables → Actions → New repository secret** and add:
    - `VITE_GOOGLE_API_KEY`
    - `VITE_DRIVE_FOLDER_ID`
+   - `VITE_GOOGLE_CLIENT_ID` (optional, only for editing tags)
 4. Open **Settings → Pages** and set **Source** to **GitHub Actions**.
 5. Open the **Actions** tab, select **Deploy to GitHub Pages**, and click **Run workflow** (or push any commit).
 6. When it finishes, the site is live at `https://<your-username>.github.io/<repo-name>/`.
@@ -178,6 +208,9 @@ If every URL for an image fails, the app shows `public/placeholder.svg`.
 | "The Drive folder could not be found" | Check the folder ID and that sharing is set to *Anyone with the link*. |
 | Gallery is empty | The folder and its subfolders contain no images or videos, or they are shared more strictly than the folder. |
 | A video won't play | Drive may still be processing it (new uploads can take a few minutes), or the file is too large for Drive's previewer — use "Open in Google Drive". |
+| "Sign-in isn't set up" / no Editor sign in link | Add `VITE_GOOGLE_CLIENT_ID` and rebuild. |
+| Sign-in popup says "Access blocked" or "redirect_uri_mismatch" | Add the site's origin to the OAuth client's Authorized JavaScript origins, and add the account as a test user. |
+| "You don't have permission to edit this photo" | Share the Drive folder with that Google account as an Editor. |
 | Old photos still show after deleting them | The saved copy is replaced as soon as the background refresh finishes; refresh once more. |
 
 ## Customising

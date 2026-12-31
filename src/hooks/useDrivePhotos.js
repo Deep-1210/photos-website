@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchLibrary, getDriveConfig } from '../services/googleDriveService.js';
 import { librarySignature, loadCachedLibrary, saveCachedLibrary } from '../services/libraryCache.js';
+import { withPeople } from '../utils/imageHelpers.js';
+
+const SAVE_DELAY_MS = 500;
 
 function initialState() {
   const { isConfigured, folderId } = getDriveConfig();
@@ -25,9 +28,20 @@ export default function useDrivePhotos() {
   const [update, setUpdate] = useState(null); // { id, added } after a background refresh
   const [attempt, setAttempt] = useState(0);
   const photosRef = useRef(photos);
+  const editedRef = useRef(false);
 
   useEffect(() => {
     photosRef.current = photos;
+  }, [photos]);
+
+  // After a tag edit, save the updated list (debounced, so a bulk edit saves once).
+  useEffect(() => {
+    if (!editedRef.current) return undefined;
+    const timer = setTimeout(() => {
+      editedRef.current = false;
+      saveCachedLibrary(getDriveConfig().folderId, photos);
+    }, SAVE_DELAY_MS);
+    return () => clearTimeout(timer);
   }, [photos]);
 
   useEffect(() => {
@@ -83,5 +97,12 @@ export default function useDrivePhotos() {
 
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
 
-  return { photos, status, error, loadedCount, retry, isRefreshing, refreshError, update };
+  /** Apply people-tag changes locally right away. `updates` maps photo id → new list of names. */
+  const updatePhotoPeople = useCallback((updates) => {
+    if (!updates.size) return;
+    editedRef.current = true;
+    setPhotos((previous) => previous.map((photo) => (updates.has(photo.id) ? withPeople(photo, updates.get(photo.id)) : photo)));
+  }, []);
+
+  return { photos, status, error, loadedCount, retry, isRefreshing, refreshError, update, updatePhotoPeople };
 }
