@@ -15,6 +15,7 @@ A premium photo and video gallery (light and dark themes) built with **React + V
 - **Captions**: any text in a file's Drive description (other than the `People:` line) is shown as the photo's caption, in the viewer and on hover, and is searchable
 - **Hide photos**: editors can hide blurry shots or duplicates from the site without deleting them from Drive
 - **Better slideshow**: Ken Burns, fade, slide or zoom transitions, 3–12 seconds per photo, shuffle, background music (MP3s in the Drive folder, or a song from your device), a title card for albums, and a play button on every album
+- **Highlight video**: the 🎬 button in the gallery (or **Video** for selected photos) opens a studio that edits a music video automatically. Pick a style (Celebration, Nostalgic, Elegant, Energetic), a colour look, a song, a title and a shape (portrait, landscape, square). It finds the song's beat, picks the best photos in date order (skipping near-identical bursts), cuts on the beat with cinematic motion, transitions, grain and titles, previews it live, and exports an MP4 — all in the browser
 - **Animations**: photos grow out of their card into the viewer and shrink back on close, cards glide to their new place when you search, filter or sort, they fade in as you scroll, the hero collage drifts as you scroll, album covers flip through photos on hover, and hearts burst when you favorite. All of it turns off with the device's "reduce motion" setting
 - **Edit tags on the website** (optional): people who can edit the Drive folder sign in with Google and can add or remove names in the viewer, rename or remove a person everywhere, and tag many photos at once with Select mode. Changes are saved to Drive and show up straight away.
 - **Browse by date**: the gallery is sorted by date taken (falling back to upload date), grouped under month headings, with year filter buttons
@@ -44,7 +45,8 @@ A premium photo and video gallery (light and dark themes) built with **React + V
 │   │                    SearchBar, LoadingSkeleton, StatusStates, Lightbox, ZoomableImage,
 │   │                    VideoPlayer, ThumbnailStrip, InfoPanel, Slideshow, QrDialog, Toast,
 │   │                    About, Footer, PeopleEditor, PromptDialog, EditorBar, SelectionBar,
-│   │                    OnThisDay, Places, MapView, PhotoFlight, DownloadPanel, CaptionEditor, HeartBurst
+│   │                    OnThisDay, Places, MapView, PhotoFlight, DownloadPanel, CaptionEditor, HeartBurst,
+│   │                    HighlightMaker
 │   ├── services/        googleDriveService.js (reading Drive), libraryCache.js,
 │   │                    driveAuth.js (Google sign-in), driveTagService.js (saving tags)
 │   ├── hooks/           useDrivePhotos, useInfiniteScroll, useFavorites, useTheme, useInstallPrompt,
@@ -52,6 +54,8 @@ A premium photo and video gallery (light and dark themes) built with **React + V
 │   ├── utils/           imageHelpers.js, albumHelpers.js, peopleHelpers.js, descriptionHelpers.js,
 │   │                    shareHelpers.js, async.js, memoriesHelpers.js, flightHelpers.js, scrollLock.js,
 │   │                    zipDownload.js, zipPicker.js
+│   ├── video/           styles.js (styles, looks, shapes), beats.js (beat detection), timeline.js (the edit),
+│   │                    imageStore.js, renderer.js (drawing frames), encoder.js (MP4 export)
 │   ├── App.jsx, main.jsx, index.css
 ├── .env.example
 ├── index.html
@@ -115,9 +119,13 @@ Hidden: yes
 - Any other text becomes the caption. It shows in the viewer and on hover, and search finds it. **Note:** text that was already in your descriptions now appears as captions too.
 - `Hidden: yes` keeps a photo off the website. Editors who are signed in see a **Hidden** tab in the gallery to bring photos back. The folder is still public, so anyone who opens it in Google Drive can still see hidden files. Hiding only tidies up the website.
 
-### Slideshow music
+### Slideshow and video music
 
-Put MP3 (or other audio) files in the Drive folder. They don't appear in the gallery; instead they are offered under **Music** in the slideshow settings (the ♫ / ⚙ button). Visitors can also pick a song from their own device.
+Put MP3 (or other audio) files in the Drive folder. They don't appear in the gallery; instead they are offered under **Music** in the slideshow settings (the ♫ / ⚙ button). Visitors can also pick a song from their own device. The same songs are offered in the highlight video studio, where the cuts follow the song's beat.
+
+### Highlight videos
+
+Videos are made on the visitor's device: nothing is uploaded. Chrome, Edge and Safari 16.4+ export an MP4 in a few seconds with WebCodecs; other browsers record it in real time (MP4 or WebM), so keep the tab visible until it finishes. A video is as long as the song (up to 3 minutes) and uses up to 120 photos; with more photos, the best spread across the dates is chosen. Favorites are preferred, and the best photo becomes the title backdrop.
 
 ## Editing tags from the website (optional)
 
@@ -243,6 +251,7 @@ If every URL for an image fails, the app shows `public/placeholder.svg`.
 | The map is missing | Only photos with GPS data get a pin. Phones usually record it; cameras and screenshots often don't, and some apps remove it when sharing. |
 | Zip download fails or is very slow | The original files come straight from Drive. On browsers other than Chrome/Edge the whole zip is built in memory, so download big albums in parts there. |
 | Slideshow music doesn't play | Check that the audio file is in the shared folder and that the browser tab isn't muted. |
+| Highlight video export fails or is slow | Use a recent Chrome or Edge for fast MP4 export. If the photos can't be downloaded, check that the files are shared as *Anyone with the link*. |
 | Old photos still show after deleting them | The saved copy is replaced as soon as the background refresh finishes; refresh once more. |
 
 ## Customising

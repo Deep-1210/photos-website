@@ -1,9 +1,9 @@
 import { motion } from 'framer-motion';
-import { Download, Eye, EyeOff, UserMinus, UserPlus, X } from 'lucide-react';
+import { Clapperboard, Download, Eye, EyeOff, UserMinus, UserPlus, X } from 'lucide-react';
 import { formatCount } from '../utils/imageHelpers.js';
 
 /** Action bar for select mode: download, tag, untag or hide many photos at once. */
-export default function SelectionBar({ count, total, onSelectAll, onClear, onDownload, canEdit, onAddPeople, onRemovePeople, onToggleHidden, hiddenView, onDone, busy }) {
+export default function SelectionBar({ count, total, onSelectAll, onClear, onDownload, onMakeVideo, canMakeVideo, canEdit, onAddPeople, onRemovePeople, onToggleHidden, hiddenView, onDone, busy }) {
   const allSelected = count > 0 && count === total;
   const disabled = !count || busy;
   return (
@@ -26,6 +26,10 @@ export default function SelectionBar({ count, total, onSelectAll, onClear, onDow
         <button type="button" onClick={onDownload} disabled={disabled} className={`${canEdit ? 'btn-ghost' : 'btn-primary'} py-2 disabled:cursor-not-allowed disabled:opacity-50`} title="Download as zip">
           <Download className="h-4 w-4" />
           <span className={canEdit ? 'hidden md:inline' : ''}>Download</span>
+        </button>
+        <button type="button" onClick={onMakeVideo} disabled={disabled || !canMakeVideo} className="btn-ghost py-2 disabled:cursor-not-allowed disabled:opacity-50" title={canMakeVideo ? 'Make a highlight video' : 'Select at least 2 photos'}>
+          <Clapperboard className="h-4 w-4" />
+          <span className="hidden md:inline">Video</span>
         </button>
         {canEdit && (
           <>

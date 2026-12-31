@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowLeft, ArrowUpDown, Download, EyeOff, Heart, Images, LoaderCircle, Pencil, Play, QrCode, Shuffle, SquareCheckBig, Trash2 } from 'lucide-react';
+import { ArrowLeft, ArrowUpDown, Clapperboard, Download, EyeOff, Heart, Images, LoaderCircle, Pencil, Play, QrCode, Shuffle, SquareCheckBig, Trash2 } from 'lucide-react';
 import PhotoCard from './PhotoCard.jsx';
 import SearchBar from './SearchBar.jsx';
 import LoadingSkeleton from './LoadingSkeleton.jsx';
@@ -97,6 +97,8 @@ export default function Gallery({
   onOpen,
   onSlideshow,
   canSlideshow,
+  onMakeVideo,
+  canMakeVideo,
   onSurprise,
   searchRef,
   view,
@@ -340,6 +342,16 @@ export default function Gallery({
                   <Shuffle className="h-4 w-4" />
                 </button>
               )}
+              <button
+                type="button"
+                onClick={onMakeVideo}
+                disabled={!isReady || !canMakeVideo}
+                className="btn-ghost h-12 w-12 shrink-0 px-0 disabled:cursor-not-allowed disabled:opacity-50"
+                aria-label="Make a highlight video"
+                title="Make a highlight video"
+              >
+                <Clapperboard className="h-4 w-4" />
+              </button>
               <button type="button" onClick={onSlideshow} disabled={!isReady || !canSlideshow} className="btn-primary h-12 min-w-[9rem] flex-1 py-0 disabled:cursor-not-allowed disabled:opacity-50 sm:min-w-0 sm:flex-none">
                 <Play className="h-4 w-4" fill="currentColor" />
                 Slideshow

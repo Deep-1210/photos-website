@@ -34,6 +34,7 @@ import { buildShareUrl, getUrlParam, setUrlParam } from './utils/shareHelpers.js
 // Code for overlays is only downloaded when first opened.
 const Lightbox = lazy(() => import('./components/Lightbox.jsx'));
 const Slideshow = lazy(() => import('./components/Slideshow.jsx'));
+const HighlightMaker = lazy(() => import('./components/HighlightMaker.jsx'));
 const QrDialog = lazy(() => import('./components/QrDialog.jsx'));
 const PromptDialog = lazy(() => import('./components/PromptDialog.jsx'));
 
@@ -73,6 +74,7 @@ export default function App() {
   // Overlays keep a snapshot of their list, so the open photo doesn't change if the gallery changes underneath.
   const [viewer, setViewer] = useState(null); // { photos, index }
   const [slideshow, setSlideshow] = useState(null); // { photos, index }
+  const [videoMaker, setVideoMaker] = useState(null); // { photos, title }
   const [qr, setQr] = useState(null); // { url, title, subtitle }
   const [toast, setToast] = useState(null);
   const [busyIds, setBusyIds] = useState(() => new Set()); // photos being saved to Drive
@@ -286,6 +288,12 @@ export default function App() {
   );
 
   const closeSlideshow = useCallback(() => setSlideshow(null), []);
+
+  const startVideo = useCallback((list, title) => {
+    const images = onlyImages(list);
+    if (images.length >= 2) setVideoMaker({ photos: images, title });
+  }, []);
+  const closeVideo = useCallback(() => setVideoMaker(null), []);
 
   const focusSearch = useCallback(() => {
     scrollToGallery();
@@ -658,6 +666,8 @@ export default function App() {
           onOpen={openFromGallery}
           onSlideshow={startGallerySlideshow}
           canSlideshow={gallerySlideshowPhotos.length > 0}
+          onMakeVideo={() => startVideo(galleryPhotos, galleryLabel === 'Hidden photos' ? 'Memories' : galleryLabel)}
+          canMakeVideo={gallerySlideshowPhotos.length >= 2}
           onSurprise={surpriseMe}
           searchRef={searchRef}
           view={activeView}
@@ -716,6 +726,13 @@ export default function App() {
         </AnimatePresence>
       </Suspense>
       <Suspense fallback={null}>
+        <AnimatePresence>
+          {videoMaker && (
+            <HighlightMaker key="video" photos={videoMaker.photos} title={videoMaker.title} tracks={tracks} favoriteIds={favoriteIds} onClose={closeVideo} onToast={showToast} />
+          )}
+        </AnimatePresence>
+      </Suspense>
+      <Suspense fallback={null}>
         <AnimatePresence>{qr && <QrDialog key="qr" url={qr.url} title={qr.title} subtitle={qr.subtitle} onClose={closeQr} />}</AnimatePresence>
       </Suspense>
 
@@ -734,6 +751,8 @@ export default function App() {
             onSelectAll={() => setSelectedIds(new Set(galleryPhotos.map((photo) => photo.id)))}
             onClear={() => setSelectedIds(new Set())}
             onDownload={() => requestDownload(selectedPhotos, `${galleryLabel} (${selectedPhotos.length})`)}
+            onMakeVideo={() => startVideo(selectedPhotos, galleryLabel === 'Hidden photos' ? 'Memories' : galleryLabel)}
+            canMakeVideo={onlyImages(selectedPhotos).length >= 2}
             canEdit={canEdit}
             onAddPeople={() => setDialog({ kind: 'bulkAdd' })}
             onRemovePeople={() => setDialog({ kind: 'bulkRemove' })}
