@@ -1,10 +1,11 @@
 import { motion } from 'framer-motion';
-import { Calendar, Camera, Clock, ExternalLink, Eye, EyeOff, FileImage, FolderOpen, HardDrive, LoaderCircle, MapPin, Maximize2, MessageSquareText, Upload, Users, X } from 'lucide-react';
+import { Calendar, Camera, Clock, ExternalLink, Eye, EyeOff, FileImage, FolderOpen, HardDrive, ImageUp, LoaderCircle, MapPin, Maximize2, MessageSquareText, RotateCcw, RotateCw, Star, Upload, Users, X } from 'lucide-react';
 import CaptionEditor from './CaptionEditor.jsx';
 import PeopleEditor from './PeopleEditor.jsx';
 import { formatBytes, formatDate, formatDuration, formatImageType, getDriveViewUrl } from '../utils/imageHelpers.js';
 
 const timeFormatter = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
+const TOOL = 'inline-flex cursor-pointer items-center gap-2 rounded-full bg-white/10 px-3.5 py-2 text-sm font-medium text-white transition-colors hover:bg-white/20 disabled:opacity-50';
 
 function Row({ icon: Icon, label, children }) {
   return (
@@ -125,6 +126,33 @@ export default function InfoPanel({ photo, onClose, onOpenPerson, editor }) {
             {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : photo.hidden ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
             {photo.hidden ? 'Show on the site' : 'Hide from the site'}
           </button>
+        </div>
+      )}
+
+      {canEdit && !photo.isVideo && (
+        <div className="mt-3 rounded-2xl border border-white/10 p-4">
+          <p className="text-xs uppercase tracking-[0.14em] text-white/45">Photo tools</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" onClick={() => editor.rotate([photo.id], -90)} disabled={busy} className={TOOL} title="Turn left">
+              <RotateCcw className="h-4 w-4" />
+              Left
+            </button>
+            <button type="button" onClick={() => editor.rotate([photo.id], 90)} disabled={busy} className={TOOL} title="Turn right">
+              <RotateCw className="h-4 w-4" />
+              Right
+            </button>
+            <button type="button" onClick={() => editor.setFeatured([photo.id], !photo.featured)} disabled={busy} className={`${TOOL} ${photo.featured ? 'bg-amber-300/20 text-amber-200' : ''}`} aria-pressed={photo.featured}>
+              <Star className="h-4 w-4" fill={photo.featured ? 'currentColor' : 'none'} />
+              {photo.featured ? 'Featured on home' : 'Feature on home'}
+            </button>
+            {photo.albumId && (
+              <button type="button" onClick={() => editor.setAlbumCover(photo, !photo.cover)} disabled={busy} className={`${TOOL} ${photo.cover ? 'bg-sky-300/20 text-sky-200' : ''}`} aria-pressed={photo.cover}>
+                <ImageUp className="h-4 w-4" />
+                {photo.cover ? 'Album cover' : 'Make album cover'}
+              </button>
+            )}
+          </div>
+          <p className="mt-2.5 text-xs text-white/45">Turning only changes how the photo shows on this site. The file in Drive isn't changed.</p>
         </div>
       )}
     </motion.aside>

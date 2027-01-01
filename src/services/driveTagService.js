@@ -1,5 +1,5 @@
-import { normalizeNames, personKey } from '../utils/peopleHelpers.js';
-import { cleanCaption, composeDescription, parseDescription, sameMeta } from '../utils/descriptionHelpers.js';
+import { personKey } from '../utils/peopleHelpers.js';
+import { composeDescription, normalizeMeta, normalizeRotation, parseDescription, sameMeta } from '../utils/descriptionHelpers.js';
 
 const FILES_ENDPOINT = 'https://www.googleapis.com/drive/v3/files';
 
@@ -48,9 +48,9 @@ export async function fetchDriveUser(token) {
 }
 
 /**
- * Change a file's caption, people or hidden flag. Reads the file's current description from Drive first,
+ * Change a file's caption, people, hidden flag, rotation, featured or album-cover flag. Reads the file's current description from Drive first,
  * so edits made elsewhere are never lost, applies `transform(meta) → meta` and writes the result back.
- * @returns {Promise<{ meta: { caption: string, people: string[], hidden: boolean }, changed: boolean }>}
+ * @returns {Promise<{ meta: object, changed: boolean }>} meta as parseDescription returns it
  */
 export async function updateFileMeta(fileId, transform, token) {
   const url = `${FILES_ENDPOINT}/${encodeURIComponent(fileId)}`;
@@ -59,7 +59,7 @@ export async function updateFileMeta(fileId, transform, token) {
 
   const before = parseDescription(current?.description);
   const proposed = transform(before);
-  const after = { caption: cleanCaption(proposed.caption), people: normalizeNames(proposed.people), hidden: Boolean(proposed.hidden) };
+  const after = normalizeMeta(proposed);
   if (sameMeta(before, after)) return { meta: before, changed: false };
 
   await driveRequest(`${url}?fields=id&supportsAllDrives=true`, token, { method: 'PATCH', body: { description: composeDescription(after) } });
@@ -72,3 +72,6 @@ export const removeKey = (key) => (meta) => ({ ...meta, people: meta.people.filt
 export const renameKey = (key, newName) => (meta) => ({ ...meta, people: meta.people.map((name) => (personKey(name) === key ? newName : name)) });
 export const setCaption = (caption) => (meta) => ({ ...meta, caption });
 export const setHidden = (hidden) => (meta) => ({ ...meta, hidden });
+export const rotateBy = (degrees) => (meta) => ({ ...meta, rotate: normalizeRotation((meta.rotate || 0) + degrees) });
+export const setFeatured = (featured) => (meta) => ({ ...meta, featured });
+export const setCover = (cover) => (meta) => ({ ...meta, cover });

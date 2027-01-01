@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
-import { Check, Clapperboard, Download, LoaderCircle, Music, Pause, Play, RotateCcw, Share2, Sparkles, X } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Check, Clapperboard, Download, Film, ListOrdered, LoaderCircle, Music, Pause, Play, RotateCcw, Share2, Sparkles, X } from 'lucide-react';
+import PhotoChooser from './PhotoChooser.jsx';
 import { FORMATS, LOOKS, STYLES, getStyle } from '../video/styles.js';
-import { buildTimeline } from '../video/timeline.js';
+import { buildTimeline, isUsableClip } from '../video/timeline.js';
 import { HighlightRenderer, loadVideoFonts } from '../video/renderer.js';
 import { ImageStore } from '../video/imageStore.js';
 import { decodeAudio, findBeats } from '../video/beats.js';
@@ -53,6 +54,11 @@ export default function HighlightMaker({ photos, title: initialTitle, tracks = [
   const [result, setResult] = useState(null); // { url, blob, extension, size }
   const [errorText, setErrorText] = useState('');
   const [realtime, setRealtime] = useState(false);
+  const [order, setOrder] = useState(null); // photo ids chosen and ordered by hand, or null for automatic
+  const [captions, setCaptions] = useState(() => new Map()); // photo id → caption typed here
+  const [includeVideos, setIncludeVideos] = useState(false);
+  const [choosing, setChoosing] = useState(false);
+  const rendererRef = useRef(null);
 
   const canvasRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -66,12 +72,36 @@ export default function HighlightMaker({ photos, title: initialTitle, tracks = [
   const [store] = useState(() => new ImageStore({ apiKey, look }));
   store.setLook(look);
 
+  const photoMap = useMemo(() => new Map(photos.map((photo) => [photo.id, photo])), [photos]);
+  const clipCount = useMemo(() => photos.filter(isUsableClip).length, [photos]);
+  const candidates = useMemo(() => photos.filter((photo) => !photo.isVideo || isUsableClip(photo)), [photos]);
+  const orderedPhotos = useMemo(() => (order ? order.map((id) => photoMap.get(id)).filter(Boolean) : null), [order, photoMap]);
   const timeline = useMemo(
-    () => buildTimeline({ photos, style, music, format, title: titleText.trim() || 'Our memories', favoriteIds }),
-    [photos, style, music, format, titleText, favoriteIds],
+    () =>
+      buildTimeline({
+        photos,
+        style,
+        music,
+        format,
+        title: titleText.trim() || 'Our memories',
+        favoriteIds,
+        order: orderedPhotos,
+        captions,
+        includeVideos: includeVideos || Boolean(orderedPhotos?.some((photo) => photo.isVideo)),
+      }),
+    [photos, style, music, format, titleText, favoriteIds, orderedPhotos, captions, includeVideos],
   );
+  const setCaption = useCallback((id, text) => {
+    setCaptions((current) => {
+      const next = new Map(current);
+      if (text) next.set(id, text);
+      else next.delete(id);
+      return next;
+    });
+  }, []);
   // `look` is a dependency so a new look redraws the preview.
   const renderer = useMemo(() => new HighlightRenderer({ timeline, style, store }), [timeline, style, store, look]);
+  rendererRef.current = renderer;
   const busy = phase === 'preparing' || phase === 'rendering';
   const locked = busy || phase === 'done'; // settings wait until "Make changes"
 
@@ -114,7 +144,7 @@ export default function HighlightMaker({ photos, title: initialTitle, tracks = [
   // ---- Preview ----------------------------------------------------------------------------------
   const drawAt = useCallback(
     async (t) => {
-      await renderer.ensure(t, 2);
+      await renderer.prepareFrame(t);
       const canvas = canvasRef.current;
       if (canvas) renderer.draw(canvas.getContext('2d'), t, PREVIEW_SCALE);
     },
@@ -131,6 +161,7 @@ export default function HighlightMaker({ photos, title: initialTitle, tracks = [
       // already stopped
     }
     playback.context?.close?.();
+    rendererRef.current?.syncClips(0, null); // pause any playing clips
     playbackRef.current = null;
     setPlaying(false);
   }, []);
@@ -145,12 +176,13 @@ export default function HighlightMaker({ photos, title: initialTitle, tracks = [
       const context = new AudioCtx();
       const source = context.createBufferSource();
       source.buffer = music.buffer;
+      source.loop = timeline.duration > music.buffer.duration; // a hand-picked edit can outlast the song
       const gain = context.createGain();
       const fadeAt = Math.max(0, timeline.duration - 2.5 - from);
       gain.gain.setValueAtTime(1, context.currentTime + fadeAt);
       gain.gain.linearRampToValueAtTime(0, context.currentTime + Math.max(fadeAt + 0.01, timeline.duration - from));
       source.connect(gain).connect(context.destination);
-      source.start(0, from);
+      source.start(0, from % music.buffer.duration);
       playback.context = context;
       playback.source = source;
       playback.clock = () => context.currentTime;
@@ -172,6 +204,7 @@ export default function HighlightMaker({ photos, title: initialTitle, tracks = [
         return;
       }
       renderer.ensure(t + 1.2, 3);
+      renderer.syncClips(t, true);
       const canvas = canvasRef.current;
       if (canvas) renderer.draw(canvas.getContext('2d'), t, PREVIEW_SCALE);
       timeRef.current = t;
@@ -286,10 +319,13 @@ export default function HighlightMaker({ photos, title: initialTitle, tracks = [
   useEffect(() => {
     const handleKey = (event) => {
       const typing = event.target instanceof HTMLElement && /^(INPUT|SELECT|TEXTAREA)$/.test(event.target.tagName);
-      if (event.key === 'Escape' && !busy) {
+      if (event.key === 'Escape' && choosing) {
+        event.stopPropagation();
+        setChoosing(false);
+      } else if (event.key === 'Escape' && !busy) {
         event.stopPropagation();
         close();
-      } else if (event.key === ' ' && !typing && phase === 'edit') {
+      } else if (event.key === ' ' && !typing && !choosing && phase === 'edit') {
         event.preventDefault();
         if (playbackRef.current) stopPlayback();
         else startPlayback();
@@ -297,7 +333,7 @@ export default function HighlightMaker({ photos, title: initialTitle, tracks = [
     };
     window.addEventListener('keydown', handleKey, true);
     return () => window.removeEventListener('keydown', handleKey, true);
-  }, [busy, close, phase, startPlayback, stopPlayback]);
+  }, [busy, choosing, close, phase, startPlayback, stopPlayback]);
 
   const share = async () => {
     const file = new File([result.blob], fileName(titleText, result.extension), { type: result.blob.type });
@@ -348,8 +384,9 @@ export default function HighlightMaker({ photos, title: initialTitle, tracks = [
           <div className="min-w-0">
             <p className="font-display text-xl font-semibold leading-tight sm:text-2xl">Highlight video</p>
             <p className="truncate text-xs text-white/55">
-              {formatCount(timeline.photoCount)} photos · {formatTime(timeline.duration)}
-              {timeline.photoCount < timeline.availableCount ? ` · best ${timeline.photoCount} of ${formatCount(timeline.availableCount)} to fit the ${music ? 'song' : 'video'}` : ''}
+              {formatCount(timeline.photoCount - timeline.clipCount)} photos{timeline.clipCount ? ` · ${timeline.clipCount} ${timeline.clipCount === 1 ? 'clip' : 'clips'}` : ''} · {formatTime(timeline.duration)}
+              {!timeline.manual && timeline.photoCount < timeline.availableCount ? ` · best ${timeline.photoCount} of ${formatCount(timeline.availableCount)} to fit the ${music ? 'song' : 'video'}` : ''}
+              {timeline.manual ? ' · your order' : ''}
             </p>
           </div>
         </div>
@@ -429,6 +466,34 @@ export default function HighlightMaker({ photos, title: initialTitle, tracks = [
                 );
               })}
             </div>
+          </Section>
+
+          <Section title="Photos">
+            <button
+              type="button"
+              onClick={() => {
+                stopPlayback();
+                setChoosing(true);
+              }}
+              disabled={locked}
+              className="flex h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-white/15 bg-white/5 px-3.5 text-sm font-medium transition-colors hover:border-white/35 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <span className="flex items-center gap-2">
+                <ListOrdered className="h-4 w-4" />
+                Choose, order &amp; caption
+              </span>
+              <span className="text-xs text-white/50">{order ? 'By you' : 'Automatic'}</span>
+            </button>
+            {clipCount > 0 && (
+              <label className={`mt-2.5 flex cursor-pointer items-center justify-between gap-3 text-sm ${locked || order ? 'opacity-50' : ''}`}>
+                <span className="flex items-center gap-2 text-white/80">
+                  <Film className="h-4 w-4" />
+                  Include video clips ({formatCount(clipCount)})
+                </span>
+                <input type="checkbox" checked={includeVideos} disabled={locked || Boolean(order)} onChange={(event) => setIncludeVideos(event.target.checked)} className="h-4 w-4 cursor-pointer accent-white" />
+              </label>
+            )}
+            {captions.size > 0 && <p className="mt-2 text-xs text-white/50">{formatCount(captions.size)} custom {captions.size === 1 ? 'caption' : 'captions'}</p>}
           </Section>
 
           <Section title="Music" aside={<span className="text-[11px] text-white/45">{musicStatus === 'loading' ? <LoaderCircle className="inline h-3 w-3 animate-spin" /> : null}</span>}>
@@ -559,6 +624,24 @@ export default function HighlightMaker({ photos, title: initialTitle, tracks = [
           </div>
         </aside>
       </div>
+      <AnimatePresence>
+        {choosing && (
+          <PhotoChooser
+            key="chooser"
+            chosen={timeline.chosen}
+            candidates={candidates}
+            manual={Boolean(order)}
+            captions={captions}
+            onOrderChange={setOrder}
+            onCaption={setCaption}
+            onReset={() => {
+              setOrder(null);
+              setChoosing(false);
+            }}
+            onClose={() => setChoosing(false)}
+          />
+        )}
+      </AnimatePresence>
     </motion.div>
   );
 }

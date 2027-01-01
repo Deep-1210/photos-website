@@ -54,7 +54,7 @@ export default function OnThisDay({ memories, onOpen }) {
                       style={{ aspectRatio: String(Math.min(Math.max(photo.aspectRatio || 0.8, 0.6), 1.8)) }}
                       aria-label={`Open ${photo.name}`}
                     >
-                      <FallbackImage sources={getThumbnailSources(photo, 480)} alt={photo.title} className="h-full w-full object-cover transition-transform duration-[1.1s] ease-out group-hover:scale-105" />
+                      <FallbackImage sources={getThumbnailSources(photo, 480)} rotate={photo.rotate} alt={photo.title} className="h-full w-full object-cover transition-transform duration-[1.1s] ease-out group-hover:scale-105" />
                       {photo.isVideo && (
                         <span className="pointer-events-none absolute left-2 top-2 flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-medium text-white backdrop-blur-md">
                           <Play className="h-2.5 w-2.5" fill="currentColor" />

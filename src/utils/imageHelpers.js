@@ -120,7 +120,8 @@ export function normalizeMedia(file, album = null) {
   const createdAt = parseIsoDate(file.createdTime);
   const takenAt = isVideo ? null : parseExifTime(file.imageMediaMetadata?.time);
   const title = prettifyFileName(file.name);
-  const { caption, people, hidden } = parseDescription(file.description);
+  const { caption, people, hidden, rotate, featured, cover } = parseDescription(file.description);
+  const baseAspectRatio = computeAspectRatio(metadata);
   return {
     id: file.id,
     name: file.name,
@@ -130,6 +131,9 @@ export function normalizeMedia(file, album = null) {
     hidden,
     people,
     peopleKeys: people.map(personKey),
+    rotate: isVideo ? 0 : rotate,
+    featured,
+    cover,
     mimeType: file.mimeType,
     isVideo,
     isAudio,
@@ -144,7 +148,8 @@ export function normalizeMedia(file, album = null) {
     webViewLink: file.webViewLink || null,
     width: Number(metadata?.width) || null,
     height: Number(metadata?.height) || null,
-    aspectRatio: computeAspectRatio(metadata),
+    baseAspectRatio, // as stored, before any rotation set on the website
+    aspectRatio: rotatedRatio(baseAspectRatio, isVideo ? 0 : rotate),
     size: Number(file.size) || null,
     camera: isVideo
       ? null
@@ -152,12 +157,27 @@ export function normalizeMedia(file, album = null) {
   };
 }
 
-/** A copy of a photo with new description details ({ caption, people, hidden }), keeping search text in step. */
-export function withMeta(photo, { caption, people, hidden }) {
+function rotatedRatio(ratio, rotate) {
+  return ratio && (rotate === 90 || rotate === 270) ? 1 / ratio : ratio;
+}
+
+/** Width and height as shown on the website (swapped for photos turned a quarter). */
+export function displaySize(photo) {
+  const turned = photo.rotate === 90 || photo.rotate === 270;
+  return turned ? { width: photo.height, height: photo.width } : { width: photo.width, height: photo.height };
+}
+
+/** A copy of a photo with new description details, keeping search text and shape in step. */
+export function withMeta(photo, { caption, people, hidden, rotate = 0, featured = false, cover = false }) {
+  const angle = photo.isVideo ? 0 : rotate;
   return {
     ...photo,
     caption,
     hidden,
+    rotate: angle,
+    featured,
+    cover,
+    aspectRatio: rotatedRatio(photo.baseAspectRatio ?? photo.aspectRatio, angle),
     people,
     peopleKeys: people.map(personKey),
     searchText: buildSearchText({ ...photo, people, caption }),

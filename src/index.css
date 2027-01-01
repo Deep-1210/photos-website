@@ -157,3 +157,27 @@
   line-height: 18px;
   text-align: center;
 }
+
+/* Photos turned a quarter on the website: the frame keeps the card's shape, the image inside is
+   sized to the frame's swapped dimensions (container query units) and turned. */
+@layer components {
+  .rot-frame {
+    position: relative;
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    container-type: size;
+  }
+  .rot-frame > .rot-img {
+    /* !important: beats utilities such as inset-0, h-full or w-full on the same image. */
+    position: absolute !important;
+    left: 50% !important;
+    top: 50% !important;
+    width: 100cqh !important;
+    height: 100cqw !important;
+    max-width: none !important;
+    translate: -50% -50% !important;
+    rotate: var(--rot) !important;
+  }
+}

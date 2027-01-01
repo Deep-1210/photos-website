@@ -42,17 +42,27 @@ export default function PhotoFlight({ flight, onLanded, onDone }) {
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const { from } = flight;
-  return (
+  const { from, rotate = 0 } = flight;
+  const quarter = rotate === 90 || rotate === 270;
+  const image = (
     <img
-      ref={scope}
       src={flight.src}
       alt=""
-      aria-hidden="true"
       referrerPolicy="no-referrer"
       draggable={false}
-      className="pointer-events-none fixed z-[52] object-cover shadow-2xl will-change-[left,top,width,height]"
-      style={{ left: from.left, top: from.top, width: from.width, height: from.height, borderRadius: flight.phase === 'open' ? flight.radius : 4 }}
+      className={`h-full w-full object-cover ${quarter ? 'rot-img' : ''}`}
+      style={rotate === 180 ? { rotate: '180deg' } : quarter ? { '--rot': `${rotate}deg` } : undefined}
     />
+  );
+  return (
+    <div
+      ref={scope}
+      aria-hidden="true"
+      data-photo-flight=""
+      className="pointer-events-none fixed z-[52] overflow-hidden shadow-2xl will-change-[left,top,width,height]"
+      style={{ left: from.left, top: from.top, width: from.width, height: from.height, borderRadius: flight.phase === 'open' ? flight.radius : 4 }}
+    >
+      {quarter ? <span className="rot-frame">{image}</span> : image}
+    </div>
   );
 }

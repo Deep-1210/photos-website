@@ -9,6 +9,7 @@ export default defineConfig({
   base: process.env.VITE_BASE_PATH || './',
   plugins: [react(), tailwindcss()],
   // The main bundle (React + Framer Motion + the app) is ~165 kB gzipped; the viewer, slideshow,
-  // map and zip code are split into chunks that load on demand.
-  build: { chunkSizeWarningLimit: 600 },
+  // map, zip, video, collage and editor tools are split into chunks that load on demand. The largest,
+  // face recognition (~1.3 MB, TensorFlow.js included), loads only when an editor starts a face scan.
+  build: { chunkSizeWarningLimit: 1400 },
 });

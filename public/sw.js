@@ -1,7 +1,7 @@
 /*
  * Memories service worker: makes the site installable and lets it open offline.
  * - Pages: network first, falling back to the saved copy when offline.
- * - Built assets (hashed file names): cache first.
+ * - Built assets (hashed file names) and face models: cache first.
  * - Other same-site files: served from cache, refreshed in the background.
  * Google Drive requests are not touched; the app keeps its own saved photo list.
  */
@@ -65,7 +65,8 @@ self.addEventListener('fetch', (event) => {
 
   if (request.mode === 'navigate') {
     event.respondWith(networkFirst(request));
-  } else if (url.pathname.includes('/assets/')) {
+  } else if (url.pathname.includes('/assets/') || url.pathname.includes('/models/')) {
+    // Hashed build files and the face-recognition models never change: download them once.
     event.respondWith(cacheFirst(request));
   } else {
     event.respondWith(staleWhileRevalidate(request));

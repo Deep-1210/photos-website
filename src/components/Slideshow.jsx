@@ -70,8 +70,9 @@ function SlideImage({ photo, position, transition, seconds, onReady, onUnavailab
   const sources = useMemo(() => getFullImageSources(photo), [photo]);
   const [sourceIndex, setSourceIndex] = useState(0);
   const kenBurns = transition === 'kenburns';
+  const quarter = photo.rotate === 90 || photo.rotate === 270;
 
-  return (
+  const image = (
     <motion.img
       key={sources[sourceIndex]}
       src={sources[sourceIndex]}
@@ -86,10 +87,15 @@ function SlideImage({ photo, position, transition, seconds, onReady, onUnavailab
       initial={{ scale: 1 }}
       animate={{ scale: kenBurns ? 1.09 : 1 }}
       transition={{ duration: seconds + 1.5, ease: 'linear' }}
-      style={{ transformOrigin: kenBurns ? KEN_BURNS_ORIGINS[position % KEN_BURNS_ORIGINS.length] : '50% 50%' }}
-      className="h-full w-full select-none object-contain"
+      style={{
+        transformOrigin: kenBurns ? KEN_BURNS_ORIGINS[position % KEN_BURNS_ORIGINS.length] : '50% 50%',
+        ...(photo.rotate === 180 ? { rotate: 180 } : {}),
+        ...(quarter ? { '--rot': `${photo.rotate}deg` } : {}),
+      }}
+      className={`h-full w-full select-none object-contain ${quarter ? 'rot-img' : ''}`}
     />
   );
+  return quarter ? <span className="rot-frame">{image}</span> : image;
 }
 
 function Segmented({ options, value, onChange, label }) {

@@ -14,8 +14,13 @@ A premium photo and video gallery (light and dark themes) built with **React + V
 - **Download as zip**: download everything shown (an album, a person, favorites) or a selection, as one zip of the original files, with a progress card and Cancel. Chrome and Edge save straight to disk, so large albums work too
 - **Captions**: any text in a file's Drive description (other than the `People:` line) is shown as the photo's caption, in the viewer and on hover, and is searchable
 - **Hide photos**: editors can hide blurry shots or duplicates from the site without deleting them from Drive
+- **Editor tools**: **Clean up** finds near-duplicate and blurry photos and hides the extras in one go; **Faces** learns the faces of people you've tagged and suggests them in other photos ("Is this Ravi?"), all on the editor's device; and the viewer's **Photo tools** turn a sideways photo, feature it on the home page, or make it its album's cover
 - **Better slideshow**: Ken Burns, fade, slide or zoom transitions, 3–12 seconds per photo, shuffle, background music (MP3s in the Drive folder, or a song from your device), a title card for albums, and a play button on every album
-- **Highlight video**: the 🎬 button in the gallery (or **Video** for selected photos) opens a studio that edits a music video automatically. Pick a style (Celebration, Nostalgic, Elegant, Energetic), a colour look, a song, a title and a shape (portrait, landscape, square). It finds the song's beat, picks the best photos in date order (skipping near-identical bursts), cuts on the beat with cinematic motion, transitions, grain and titles, previews it live, and exports an MP4 — all in the browser
+- **Highlight video**: the 🎬 button in the gallery (or **Video** for selected photos) opens a studio that edits a music video automatically. Pick a style (Celebration, Nostalgic, Elegant, Energetic, Travel, Wedding, Minimal), a colour look, a song, a title and a shape (portrait, landscape, square). It finds the song's beat, picks the best photos in date order (skipping near-identical bursts), cuts on the beat with cinematic motion, transitions, grain and titles, previews it live, and exports an MP4 — all in the browser. **Choose, order & caption** lets you pick the photos yourself, drag them into order and type a caption for any of them, and **Include video clips** mixes in short clips from your videos
+- **Collage maker**: select 2–9 photos and press **Collage**. Choose a layout (grid, polaroid, filmstrip, story), a shape (square, 4:5, 9:16, 3:2), a background, spacing, a colour look and a title, shuffle the arrangement, then download a 2160 px JPEG or share it
+- **Year in review**: a card for every year on the home page opens a full-screen story: the year's numbers, a month-by-month chart, the big events, the people and places, the best moments, and a button to turn the year into a highlight video
+- **Date scrubber**: a fast-scroll bar on the right of the gallery. Drag it to see the month, let go to jump there (arrow keys, Home and End work too)
+- **Guest uploads** (optional): a **Were you there? Add your photos** card lets visitors upload into a "Guest uploads" folder with Google's own uploader. See [Guest uploads](#guest-uploads-optional)
 - **Animations**: photos grow out of their card into the viewer and shrink back on close, cards glide to their new place when you search, filter or sort, they fade in as you scroll, the hero collage drifts as you scroll, album covers flip through photos on hover, and hearts burst when you favorite. All of it turns off with the device's "reduce motion" setting
 - **Edit tags on the website** (optional): people who can edit the Drive folder sign in with Google and can add or remove names in the viewer, rename or remove a person everywhere, and tag many photos at once with Select mode. Changes are saved to Drive and show up straight away.
 - **Browse by date**: the gallery is sorted by date taken (falling back to upload date), grouped under month headings, with year filter buttons
@@ -46,7 +51,8 @@ A premium photo and video gallery (light and dark themes) built with **React + V
 │   │                    VideoPlayer, ThumbnailStrip, InfoPanel, Slideshow, QrDialog, Toast,
 │   │                    About, Footer, PeopleEditor, PromptDialog, EditorBar, SelectionBar,
 │   │                    OnThisDay, Places, MapView, PhotoFlight, DownloadPanel, CaptionEditor, HeartBurst,
-│   │                    HighlightMaker
+│   │                    HighlightMaker, PhotoChooser, CollageMaker, YearsStrip, YearInReview,
+│   │                    DateScrubber, CleanUp, FaceSuggestions, GuestUploadCta
 │   ├── services/        googleDriveService.js (reading Drive), libraryCache.js,
 │   │                    driveAuth.js (Google sign-in), driveTagService.js (saving tags)
 │   ├── hooks/           useDrivePhotos, useInfiniteScroll, useFavorites, useTheme, useInstallPrompt,
@@ -54,6 +60,10 @@ A premium photo and video gallery (light and dark themes) built with **React + V
 │   ├── utils/           imageHelpers.js, albumHelpers.js, peopleHelpers.js, descriptionHelpers.js,
 │   │                    shareHelpers.js, async.js, memoriesHelpers.js, flightHelpers.js, scrollLock.js,
 │   │                    zipDownload.js, zipPicker.js
+│   ├── collage/         drawCollage.js (collage layouts)
+│   ├── cleanup/         imageAnalysis.js (duplicate fingerprints and sharpness)
+│   ├── faces/           faceEngine.js (face finding and matching), faceCache.js (scan results in IndexedDB)
+│   ├── uploads/         guestUpload.js (Google Picker upload)
 │   ├── video/           styles.js (styles, looks, shapes), beats.js (beat detection), timeline.js (the edit),
 │   │                    imageStore.js, renderer.js (drawing frames), encoder.js (MP4 export)
 │   ├── App.jsx, main.jsx, index.css
@@ -106,18 +116,26 @@ Tips:
 - You can also edit tags from the website itself. See the next section.
 - Tagging people records who appears in which photo. For office or family albums, it's good practice to ask people first.
 
-### Captions and hidden photos
+### Captions, hidden photos and photo settings
 
-The same Description box holds a caption and a hidden flag:
+The same Description box holds a caption and a few settings:
 
 ```
 Cutting the cake together
 People: Ravi, Anita Shah
 Hidden: yes
+Rotate: 90
+Featured: yes
+Album cover: yes
 ```
 
 - Any other text becomes the caption. It shows in the viewer and on hover, and search finds it. **Note:** text that was already in your descriptions now appears as captions too.
 - `Hidden: yes` keeps a photo off the website. Editors who are signed in see a **Hidden** tab in the gallery to bring photos back. The folder is still public, so anyone who opens it in Google Drive can still see hidden files. Hiding only tidies up the website.
+- `Rotate: 90` (or 180, 270) turns the photo clockwise on the website, everywhere it appears. The file in Drive is not changed.
+- `Featured: yes` puts the photo first in the home page collage.
+- `Album cover: yes` makes it the cover of its album (one per album).
+
+Editors normally set these with the buttons in the viewer, but typing them in Drive works too.
 
 ### Slideshow and video music
 
@@ -136,9 +154,12 @@ Once signed in:
 - **Captions**: in the viewer's details panel, **Add a caption** / **Edit caption** (Ctrl+Enter saves).
 - **Hide**: **Hide from the site** in the details panel, or select photos and press **Hide**. Hidden photos are listed in the gallery's **Hidden** tab, where **Show on the site** or **Unhide** brings them back.
 - **On a person's page**: **Rename** fixes a spelling in every photo, and renaming to an existing person merges the two. **Remove tag** takes the name off every photo. The photos themselves are never deleted.
-- **Select mode**: click **Select** above the gallery, pick photos (or **Select all**), then **Add people** or **Remove person**. Press `Esc` to leave.
+- **Select mode**: click **Select** above the gallery, pick photos (or **Select all**), then **Add people**, **Remove people**, **Feature** or **Hide**. Press `Esc` to leave.
+- **Photo tools** (details panel): **Left** / **Right** turn a sideways photo, **Feature on home** puts it in the home page collage, and **Make album cover** sets its album's cover.
+- **Clean up** (editor bar): compares every photo on your device and groups near-duplicates, marking the best of each group (favourited, tagged, sharpest, largest). It also lists blurry photos at three levels. Tap photos to choose, then **Hide from the site**.
+- **Faces** (editor bar): learns each person's face from photos you've already tagged (one person per photo works best), then scans untagged photos, or all of them, and asks "Is this …?". Confirm one at a time or **Yes to all**. It runs entirely in the browser with about 12 MB of face-recognition models (`public/models/face`, from [@vladmandic/face-api](https://github.com/vladmandic/face-api), MIT). The first scan takes a while; results are remembered on that device, so later scans only look at new photos.
 
-Every change is written to the photo's description in Drive, so it is the same as editing it by hand. Only the `People:` line is changed, and other text in the description is kept. Changes appear on the site straight away.
+Every change is written to the photo's description in Drive, so it is the same as editing it by hand. Only the line being changed is touched, and other text in the description is kept. Changes appear on the site straight away.
 
 **Who can edit?** Google Drive decides. A signed-in person who only has view access to the folder gets "You don't have permission to edit this photo". The sign-in only grants access to file details (names, descriptions), not file contents. The token is kept in memory, so signing in again is needed after about an hour or a page reload.
 
@@ -153,6 +174,19 @@ Every change is written to the photo's description in Drive, so it is the same a
 5. For GitHub Pages, add it as a repository secret named `VITE_GOOGLE_CLIENT_ID` too, then re-run the workflow.
 
 While the app is in Testing mode, Google shows a "Google hasn't verified this app" screen at sign-in. Click **Continue**. That is expected for a private tool and needs no review by Google.
+
+## Guest uploads (optional)
+
+Let people add their own photos from an event:
+
+1. In the shared Drive folder, create a subfolder named **Guest uploads** (or **Uploads** / **Guest photos**). After the next refresh, the site shows a **Were you there? Add your photos** card.
+2. Give uploaders edit access to *that subfolder only*: share it with their Google accounts as **Editor**. (Sharing it as "Anyone with the link: Editor" also works, but then anyone with the link could delete files in it.)
+3. In Google Cloud Console, enable the **Google Picker API** for the project. If your API key has API restrictions, allow the Picker API on it too.
+4. Uploaders sign in with Google and allow "see and edit only the files you use with this app" (`drive.file`). The site never sees their other files.
+
+Uploads need the OAuth Client ID from the editor setup. While the consent screen is in **Testing** mode, only the test users you added can sign in. To let anyone upload, publish the consent screen to **Production**. `drive.file` needs no review by Google, but editor sign-in (`drive.metadata`) will then show a "Google hasn't verified this app" warning unless the app is verified.
+
+Uploaded photos appear on the site a few seconds after the upload, once Drive has made their thumbnails, as a **Guest uploads** album. Editors can hide any of them.
 
 ## 3. Configure environment variables
 
@@ -251,6 +285,9 @@ If every URL for an image fails, the app shows `public/placeholder.svg`.
 | The map is missing | Only photos with GPS data get a pin. Phones usually record it; cameras and screenshots often don't, and some apps remove it when sharing. |
 | Zip download fails or is very slow | The original files come straight from Drive. On browsers other than Chrome/Edge the whole zip is built in memory, so download big albums in parts there. |
 | Slideshow music doesn't play | Check that the audio file is in the shared folder and that the browser tab isn't muted. |
+| The "Add your photos" card doesn't appear | The subfolder must be directly inside the main folder and named *Guest uploads*, *Uploads* or *Guest photos*, and `VITE_GOOGLE_CLIENT_ID` must be set. Refresh once after creating it. |
+| Uploading says "The API developer key is invalid" or the uploader doesn't open | Enable the Google Picker API, and allow it on the API key if the key has API restrictions. |
+| Face suggestions finds nothing | Tag a few photos where one person is clearly visible and facing the camera. Tiny or side-on faces are skipped. |
 | Highlight video export fails or is slow | Use a recent Chrome or Edge for fast MP4 export. If the photos can't be downloaded, check that the files are shared as *Anyone with the link*. |
 | Old photos still show after deleting them | The saved copy is replaced as soon as the background refresh finishes; refresh once more. |
 

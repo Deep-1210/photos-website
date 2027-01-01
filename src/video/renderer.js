@@ -62,6 +62,30 @@ export class HighlightRenderer {
     return this.store.ensure(this.photosAround(t, ahead));
   }
 
+  /** Segments with a video clip that may be on screen at t (including during transitions). */
+  clipsAt(t) {
+    const { segments } = this.timeline;
+    const index = this.segmentAt(t);
+    return [segments[index - 1], segments[index], segments[index + 1]].filter(
+      (segment) => segment?.clip && t >= segment.start - (segment.transition?.duration || 0) - 0.05 && t <= segment.end + 2,
+    );
+  }
+
+  clipTime(segment, t) {
+    return Math.min(Math.max(segment.clip.start + (t - segment.start), 0), Math.max(0, segment.clip.length - 0.05));
+  }
+
+  /** Everything needed to draw frame t exactly: photos decoded and clips seeked (for export and paused preview). */
+  async prepareFrame(t) {
+    await this.ensure(t, 2);
+    await Promise.all(this.clipsAt(t).map((segment) => this.store.seekClip(segment.photo.id, this.clipTime(segment, t))));
+  }
+
+  /** While playing in real time: keep clips playing in step with t. */
+  syncClips(t, playing) {
+    this.store.syncClips(playing === null ? [] : this.clipsAt(t).map((segment) => ({ id: segment.photo.id, time: this.clipTime(segment, t) })), Boolean(playing));
+  }
+
   /** `scale` lets the preview draw into a smaller canvas with the same coordinates. */
   draw(ctx, t, scale = 1) {
     const { width: W, height: H, segments, duration } = this.timeline;

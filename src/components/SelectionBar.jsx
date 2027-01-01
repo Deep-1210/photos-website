@@ -1,9 +1,9 @@
 import { motion } from 'framer-motion';
-import { Clapperboard, Download, Eye, EyeOff, UserMinus, UserPlus, X } from 'lucide-react';
+import { Clapperboard, Download, Eye, LayoutGrid, Star, EyeOff, UserMinus, UserPlus, X } from 'lucide-react';
 import { formatCount } from '../utils/imageHelpers.js';
 
 /** Action bar for select mode: download, tag, untag or hide many photos at once. */
-export default function SelectionBar({ count, total, onSelectAll, onClear, onDownload, onMakeVideo, canMakeVideo, canEdit, onAddPeople, onRemovePeople, onToggleHidden, hiddenView, onDone, busy }) {
+export default function SelectionBar({ count, total, onSelectAll, onClear, onDownload, onMakeVideo, canMakeVideo, onMakeCollage, canMakeCollage, onToggleFeatured, allFeatured, canEdit, onAddPeople, onRemovePeople, onToggleHidden, hiddenView, onDone, busy }) {
   const allSelected = count > 0 && count === total;
   const disabled = !count || busy;
   return (
@@ -31,6 +31,10 @@ export default function SelectionBar({ count, total, onSelectAll, onClear, onDow
           <Clapperboard className="h-4 w-4" />
           <span className="hidden md:inline">Video</span>
         </button>
+        <button type="button" onClick={onMakeCollage} disabled={disabled || !canMakeCollage} className="btn-ghost py-2 disabled:cursor-not-allowed disabled:opacity-50" title={canMakeCollage ? 'Make a collage (up to 9 photos)' : 'Select at least 2 photos'}>
+          <LayoutGrid className="h-4 w-4" />
+          <span className="hidden md:inline">Collage</span>
+        </button>
         {canEdit && (
           <>
             <button type="button" onClick={onAddPeople} disabled={disabled} className="btn-primary py-2 disabled:cursor-not-allowed disabled:opacity-50">
@@ -40,6 +44,10 @@ export default function SelectionBar({ count, total, onSelectAll, onClear, onDow
             <button type="button" onClick={onRemovePeople} disabled={disabled} className="btn-ghost py-2 disabled:cursor-not-allowed disabled:opacity-50" title="Remove people">
               <UserMinus className="h-4 w-4" />
               <span className="hidden md:inline">Remove people</span>
+            </button>
+            <button type="button" onClick={onToggleFeatured} disabled={disabled} className="btn-ghost py-2 disabled:cursor-not-allowed disabled:opacity-50" title={allFeatured ? 'Stop featuring on the home page' : 'Feature on the home page'}>
+              <Star className="h-4 w-4" fill={allFeatured ? 'currentColor' : 'none'} />
+              <span className="hidden lg:inline">{allFeatured ? 'Unfeature' : 'Feature'}</span>
             </button>
             <button type="button" onClick={onToggleHidden} disabled={disabled} className="btn-ghost py-2 disabled:cursor-not-allowed disabled:opacity-50" title={hiddenView ? 'Show on the site' : 'Hide from the site'}>
               {hiddenView ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}

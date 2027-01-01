@@ -22,6 +22,7 @@ function PersonCard({ person, index, onOpen }) {
         {person.cover ? (
           <FallbackImage
             sources={getThumbnailSources(person.cover, 320)}
+            rotate={person.cover.rotate}
             alt=""
             className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-110"
           />

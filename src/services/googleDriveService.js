@@ -119,6 +119,29 @@ async function listFolder({ apiKey, folderId, signal }) {
 }
 
 const isFolder = (file) => file.mimeType === FOLDER_MIME;
+
+// A top-level subfolder with one of these names is where visitors can add photos.
+const UPLOAD_FOLDER_NAME = /^\s*(guest\s*uploads?|uploads?|guest\s*photos)\s*$/i;
+const uploadFolderKey = (folderId) => `memories:uploadFolder:${folderId}`;
+
+/** The "Guest uploads" folder found on the last scan ({ id, name }), or null. */
+export function getUploadFolder() {
+  const { folderId } = getDriveConfig();
+  try {
+    return JSON.parse(window.localStorage.getItem(uploadFolderKey(folderId)) || 'null');
+  } catch {
+    return null;
+  }
+}
+
+function rememberUploadFolder(folderId, folder) {
+  try {
+    if (folder) window.localStorage.setItem(uploadFolderKey(folderId), JSON.stringify({ id: folder.id, name: folder.name }));
+    else window.localStorage.removeItem(uploadFolderKey(folderId));
+  } catch {
+    // storage unavailable: uploads just aren't offered
+  }
+}
 const isMedia = (file) => /^(image|video|audio)\//.test(file.mimeType || '');
 
 /**
@@ -145,6 +168,7 @@ export async function fetchLibrary({ signal, onProgress } = {}) {
 
   const rootFiles = await listFolder({ apiKey, folderId, signal });
   const albumFolders = rootFiles.filter(isFolder);
+  rememberUploadFolder(folderId, albumFolders.find((folder) => UPLOAD_FOLDER_NAME.test(folder.name || '')) || null);
   rootFiles.forEach((file) => addMedia(file, null));
   onProgress?.(media.length);
 

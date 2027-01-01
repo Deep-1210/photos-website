@@ -33,6 +33,7 @@ function CollageTile({ photo, className, delay, onOpen }) {
     >
       <FallbackImage
         sources={getThumbnailSources(photo, 800)}
+        rotate={photo.rotate}
         alt={photo.title}
         loading="eager"
         className="h-full w-full object-cover transition-transform duration-[1.2s] ease-out group-hover:scale-105"
@@ -47,7 +48,8 @@ export default function Hero({ photos, status, onExplore, onSurprise, onOpenPhot
   const isLoading = status === 'loading';
   const images = useMemo(() => photos.filter((photo) => !photo.isVideo), [photos]);
   const videoCount = total - images.length;
-  const collagePhotos = useMemo(() => images.slice(0, 6), [images]);
+  // Photos an editor featured come first, then the newest.
+  const collagePhotos = useMemo(() => [...images.filter((photo) => photo.featured), ...images.filter((photo) => !photo.featured)].slice(0, 6), [images]);
   const showCollageSkeleton = isLoading || (status === 'success' && images.length > 0);
   const latestDate = photos[0]?.createdAt;
 

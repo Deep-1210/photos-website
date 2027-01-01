@@ -49,7 +49,7 @@ export default function RecentPhotos({ photos, status, onOpen }) {
                   className="group relative h-80 w-60 shrink-0 cursor-zoom-in snap-start overflow-hidden rounded-3xl bg-sand shadow-soft ring-1 ring-black/5 sm:w-72"
                   aria-label={`Open ${photo.name}`}
                 >
-                  <FallbackImage sources={getThumbnailSources(photo, 640)} alt={photo.title} className="h-full w-full object-cover transition-transform duration-[1.1s] ease-out group-hover:scale-105" />
+                  <FallbackImage sources={getThumbnailSources(photo, 640)} rotate={photo.rotate} alt={photo.title} className="h-full w-full object-cover transition-transform duration-[1.1s] ease-out group-hover:scale-105" />
                   <span className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/65 via-black/5 to-transparent" />
                   {photo.isVideo && (
                     <span className="pointer-events-none absolute left-3 top-3 flex items-center gap-1 rounded-full bg-black/55 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-md">

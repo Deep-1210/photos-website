@@ -58,6 +58,7 @@ function AlbumCard({ album, index, onOpen, onPlay }) {
             >
               <FallbackImage
                 sources={getThumbnailSources(cover, 800)}
+                rotate={cover.rotate}
                 alt=""
                 className="h-full w-full object-cover transition-transform duration-[1.2s] ease-out group-hover:scale-105"
               />

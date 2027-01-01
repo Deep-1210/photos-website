@@ -5,6 +5,9 @@ const OUTRO_SECONDS = 3;
 const NEAR_DUPLICATE_MS = 4000;
 const MIN_SEGMENT = 0.45;
 const MAX_SEGMENT = 7;
+const MAX_CLIP_SECONDS = 5; // a video clip plays for at most this long
+const CAPTION_SECONDS = 2.2; // photos with a caption stay up at least this long
+export const MAX_CLIP_BYTES = 250 * 1024 * 1024; // larger videos are too slow to stream and seek
 
 const monthFormatter = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });
 const shortMonth = new Intl.DateTimeFormat(undefined, { month: 'short', year: 'numeric' });
@@ -30,16 +33,20 @@ function score(photo, favoriteIds) {
   value += Math.min(photo.people?.length || 0, 4) * 0.8;
   if (photo.caption) value += 1.2;
   if (photo.width && photo.height) value += Math.min((photo.width * photo.height) / 12e6, 1);
+  if (photo.isVideo) value += 3; // asked-for clips should make the cut: they bring the edit to life
   return value;
 }
 
+/** Videos that can be used as clips: not too big to stream. */
+export const isUsableClip = (item) => item.isVideo && (!item.size || item.size <= MAX_CLIP_BYTES);
+
 /** Oldest → newest, with bursts of near-identical shots reduced to the best one. */
-function storyOrder(photos, favoriteIds) {
-  const sorted = photos.filter((photo) => !photo.isVideo).sort((a, b) => timeOf(a) - timeOf(b));
+function storyOrder(photos, favoriteIds, includeVideos) {
+  const sorted = photos.filter((photo) => (photo.isVideo ? includeVideos && isUsableClip(photo) : true)).sort((a, b) => timeOf(a) - timeOf(b));
   const result = [];
   for (const photo of sorted) {
     const previous = result[result.length - 1];
-    const burst = previous && photo.takenAt && previous.takenAt && Math.abs(timeOf(photo) - timeOf(previous)) < NEAR_DUPLICATE_MS && photo.albumId === previous.albumId;
+    const burst = previous && !photo.isVideo && !previous.isVideo && photo.takenAt && previous.takenAt && Math.abs(timeOf(photo) - timeOf(previous)) < NEAR_DUPLICATE_MS && photo.albumId === previous.albumId;
     if (!burst) result.push(photo);
     else if (score(photo, favoriteIds) > score(previous, favoriteIds)) result[result.length - 1] = photo;
   }
@@ -104,8 +111,11 @@ function chooseMotion(photo, frameRatio, index, style, random) {
  * @param {{ width: number, height: number }} options.format
  * @param {string} options.title
  * @param {Set} [options.favoriteIds]
+ * @param {Array} [options.order] photos chosen and ordered by hand (otherwise picked automatically)
+ * @param {Map} [options.captions] photo id → caption to show instead of its own ('' for none)
+ * @param {boolean} [options.includeVideos] use video clips too
  */
-export function buildTimeline({ photos, style, music, format, title, favoriteIds }) {
+export function buildTimeline({ photos, style, music, format, title, favoriteIds, order = null, captions = null, includeVideos = false }) {
   const random = seededRandom(`${style.key}:${photos.map((photo) => photo.id).join(',')}`);
   const frameRatio = format.width / format.height;
   const multiplier = music ? (music.bpm > 150 ? 2 : music.bpm < 85 ? 0.5 : 1) : 1;
@@ -127,12 +137,14 @@ export function buildTimeline({ photos, style, music, format, title, favoriteIds
   const averageSeconds = (pattern.reduce((a, b) => a + b, 0) / pattern.length) * period;
   const limit = Math.min(music ? music.duration : MAX_DURATION, MAX_DURATION);
   const fitCount = Math.max(2, Math.floor((limit - INTRO_SECONDS - OUTRO_SECONDS) / averageSeconds));
-  const story = storyOrder(photos, favoriteIds);
-  const chosen = spreadPick(story, Math.min(fitCount, MAX_PHOTOS), favoriteIds);
+  const story = storyOrder(photos, favoriteIds, includeVideos);
+  const manual = Boolean(order?.length);
+  const chosen = manual ? order.slice(0, MAX_PHOTOS) : spreadPick(story, Math.min(fitCount, MAX_PHOTOS), favoriteIds);
+  const stills = chosen.filter((photo) => !photo.isVideo);
 
-  // The best photo opens the video behind the title.
-  const hero = [...chosen].sort((a, b) => score(b, favoriteIds) - score(a, favoriteIds))[0];
-  const sequence = chosen.length > 3 ? chosen.filter((photo) => photo !== hero) : chosen;
+  // The best photo opens the video behind the title (the first one, when the order was chosen by hand).
+  const hero = manual ? stills[0] || null : [...stills].sort((a, b) => score(b, favoriteIds) - score(a, favoriteIds))[0] || null;
+  const sequence = !manual && chosen.length > 3 ? chosen.filter((photo) => photo !== hero) : chosen;
 
   const segments = [];
   let k = firstBeatAtOrAfter(INTRO_SECONDS);
@@ -148,20 +160,36 @@ export function buildTimeline({ photos, style, music, format, title, favoriteIds
     // Keep every photo on screen long enough to see, and not forever.
     while (end - start < MIN_SEGMENT) end = beatTime(k + (count += 1));
     while (end - start > MAX_SEGMENT && count > 1) end = beatTime(k + (count -= 1));
+    const caption = captions?.has(photo.id) ? captions.get(photo.id).trim() : photo.caption;
+    const customCaption = Boolean(captions?.get(photo.id)?.trim());
+    let clip = null;
+    if (photo.isVideo) {
+      // Clips stay on screen for a few seconds of real footage, skipping a shaky first second.
+      const length = (photo.duration || 4000) / 1000;
+      const clipStart = length > 6 ? 1 : 0;
+      const wanted = Math.min(MAX_CLIP_SECONDS, Math.max(1.5, length - clipStart));
+      while (end - start < wanted - 1e-6) end = beatTime(k + (count += 1));
+      while (end - start > wanted + period && count > 1) end = beatTime(k + (count -= 1));
+      clip = { start: clipStart, length };
+    } else if (customCaption) {
+      while (end - start < CAPTION_SECONDS) end = beatTime(k + (count += 1));
+    }
     k += count;
 
     const month = photo.displayDate ? monthFormatter.format(photo.displayDate) : null;
     let lower = null;
-    if (photo.caption && end - start >= 1.8) lower = { kind: 'caption', text: photo.caption.split('\n')[0].slice(0, 70) };
+    if (caption && (customCaption || end - start >= 1.8)) lower = { kind: 'caption', text: caption.split('\n')[0].slice(0, 70) };
     else if (month && month !== previousMonth && end - start >= 1.4) lower = { kind: 'date', text: month };
     if (month) previousMonth = month;
 
-    segments.push({ kind: 'photo', photo, start, end, motion: chooseMotion(photo, frameRatio, i, style, random), lower });
+    const motion = chooseMotion(photo, frameRatio, i, style, random);
+    if (clip) motion.amount *= 0.35; // footage already moves
+    segments.push({ kind: 'photo', photo, start, end, motion, lower, clip });
   });
 
   const outroStart = beatTime(k);
   const duration = Math.min(outroStart + OUTRO_SECONDS, MAX_DURATION + OUTRO_SECONDS);
-  segments.push({ kind: 'outro', photo: sequence[sequence.length - 1], start: outroStart, end: duration, motion: { mode: 'cover', kind: 'pushIn', focusX: 0, focusY: 0, amount: 0.05 } });
+  segments.push({ kind: 'outro', photo: [...sequence].reverse().find((photo) => !photo.isVideo) || hero, start: outroStart, end: duration, motion: { mode: 'cover', kind: 'pushIn', focusX: 0, focusY: 0, amount: 0.05 } });
 
   // Transition into every segment after the first, centred on the cut.
   for (let i = 1; i < segments.length; i += 1) {
@@ -198,7 +226,10 @@ export function buildTimeline({ photos, style, music, format, title, favoriteIds
     title: title || 'Our memories',
     subtitle: [dateRange(chosen), `${chosen.length} moments`].filter(Boolean).join('  ·  '),
     photoCount: chosen.length,
+    clipCount: chosen.length - stills.length,
     availableCount: story.length,
+    chosen, // in story order, for the "Choose photos" list
+    manual,
     bpm: music?.confident ? music.bpm : null,
   };
 }

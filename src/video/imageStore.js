@@ -57,7 +57,8 @@ export class ImageStore {
           return response.blob();
         });
       const promise = attempt(resized, { mode: 'cors', referrerPolicy: 'no-referrer' })
-        .catch(() => attempt(getMediaUrl(photo, this.apiKey), { mode: 'cors' }))
+        // (never the original of a video: that could be hundreds of megabytes)
+        .catch(() => (photo.isVideo ? null : attempt(getMediaUrl(photo, this.apiKey), { mode: 'cors' })))
         .catch(() => null);
       this.blobs.set(photo.id, promise);
     }
@@ -81,12 +82,24 @@ export class ImageStore {
   }
 
   decode(photo) {
+    const rotate = photo.rotate || 0;
+    const stale = this.ready.get(photo.id);
+    if (stale && stale.rotate !== rotate) {
+      // Turned on the website since it was decoded.
+      closeImages(stale);
+      this.ready.delete(photo.id);
+      this.decoded.delete(photo.id);
+    }
     if (!this.decoded.has(photo.id)) {
       const look = this.look;
-      const promise = this.fetchBlob(photo)
+      const still = () =>
+        this.fetchBlob(photo)
         .then((blob) => (blob ? createImageBitmap(blob) : null))
-        .then((bitmap) => (bitmap ? gradeImage(bitmap, look) : null))
-        .catch(() => null)
+        .then((bitmap) => (bitmap ? gradeImage(bitmap, look, rotate) : null))
+        .catch(() => null);
+      // A video becomes a clip; if the browser can't play it, its poster frame is used as a still.
+      const loaded = photo.isVideo ? this.loadVideo(photo).then((video) => (video ? makeClip(video, look) : still())) : still();
+      const promise = loaded
         .then((value) => {
           if (this.look !== look) {
             value && closeImages(value);
@@ -100,6 +113,69 @@ export class ImageStore {
     }
     this.touch(photo.id);
     return this.decoded.get(photo.id);
+  }
+
+  /** A <video> for a clip, loaded far enough to draw its first frame (or null if it can't be played). */
+  loadVideo(photo) {
+    return new Promise((resolve) => {
+      const video = document.createElement('video');
+      let timer = 0;
+      const finish = (ok) => {
+        clearTimeout(timer);
+        video.onloadeddata = null;
+        video.onerror = null;
+        if (!ok) video.removeAttribute('src');
+        resolve(ok ? video : null);
+      };
+      video.crossOrigin = 'anonymous';
+      video.muted = true;
+      video.playsInline = true;
+      video.preload = 'auto';
+      video.onloadeddata = () => finish(Boolean(video.videoWidth));
+      video.onerror = () => finish(false);
+      timer = setTimeout(() => finish(false), 25000);
+      video.src = getMediaUrl(photo, this.apiKey);
+    });
+  }
+
+  /** Show the clip's frame at `time` exactly (for export): seek, wait, copy the frame. */
+  async seekClip(id, time) {
+    const clip = this.ready.get(id);
+    if (!clip?.video) return;
+    const { video } = clip;
+    if (!video.paused) video.pause();
+    if (Math.abs(video.currentTime - time) > 0.004) {
+      await new Promise((resolve) => {
+        const timer = setTimeout(resolve, 4000);
+        video.addEventListener('seeked', () => {
+          clearTimeout(timer);
+          resolve();
+        }, { once: true });
+        video.currentTime = time;
+      });
+    }
+    clip.capture();
+  }
+
+  /** Keep clips roughly in time while the preview plays (or paused at the right frame). */
+  syncClips(active, playing) {
+    const activeIds = new Set(active.map((item) => item.id));
+    this.ready.forEach((clip, id) => {
+      if (clip?.video && !activeIds.has(id) && !clip.video.paused) clip.video.pause();
+    });
+    for (const { id, time } of active) {
+      const clip = this.ready.get(id);
+      if (!clip?.video) continue;
+      const { video } = clip;
+      const drift = Math.abs(video.currentTime - time);
+      if (playing) {
+        if (video.paused) {
+          video.currentTime = time;
+          video.play().catch(() => {});
+        } else if (drift > 0.3) video.currentTime = time;
+      } else if (!video.paused) video.pause();
+      clip.capture();
+    }
   }
 
   touch(id) {
@@ -136,19 +212,31 @@ export class ImageStore {
 }
 
 function closeImages(value) {
+  if (value.video) {
+    value.video.pause();
+    value.video.removeAttribute('src');
+    value.video.load();
+  }
   value.main?.close?.();
 }
 
-/** Resize, apply the colour look, and make the soft and backdrop versions. */
-function gradeImage(bitmap, look) {
+/** Resize, turn, apply the colour look, and make the soft and backdrop versions. */
+export function gradeImage(bitmap, look, rotate = 0) {
   const scale = Math.min(1, MAX_EDGE / Math.max(bitmap.width, bitmap.height));
-  const width = Math.max(1, Math.round(bitmap.width * scale));
-  const height = Math.max(1, Math.round(bitmap.height * scale));
+  const drawWidth = Math.max(1, Math.round(bitmap.width * scale));
+  const drawHeight = Math.max(1, Math.round(bitmap.height * scale));
+  const quarter = rotate === 90 || rotate === 270;
+  const width = quarter ? drawHeight : drawWidth;
+  const height = quarter ? drawWidth : drawHeight;
   const canvas = makeCanvas(width, height);
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingQuality = 'high';
   if (look?.filter && supportsCanvasFilter()) ctx.filter = look.filter;
-  ctx.drawImage(bitmap, 0, 0, width, height);
+  ctx.save();
+  ctx.translate(width / 2, height / 2);
+  ctx.rotate((rotate * Math.PI) / 180);
+  ctx.drawImage(bitmap, -drawWidth / 2, -drawHeight / 2, drawWidth, drawHeight);
+  ctx.restore();
   ctx.filter = 'none';
   bitmap.close?.();
   if (look?.tint) {
@@ -176,5 +264,52 @@ function gradeImage(bitmap, look) {
   backdropCtx.drawImage(soft, -2, -2, backdrop.width + 4, backdrop.height + 4);
 
   const main = canvas.transferToImageBitmap ? canvas.transferToImageBitmap() : canvas;
-  return { main, soft, backdrop, width, height };
+  return { main, soft, backdrop, width, height, rotate };
+}
+
+const CLIP_EDGE = 1280;
+
+/** Canvases the renderer draws like a photo; capture() copies the video's current frame into them, graded. */
+function makeClip(video, look) {
+  const scale = Math.min(1, CLIP_EDGE / Math.max(video.videoWidth, video.videoHeight));
+  const width = Math.max(2, Math.round(video.videoWidth * scale));
+  const height = Math.max(2, Math.round(video.videoHeight * scale));
+  const main = makeCanvas(width, height);
+  const soft = makeCanvas(Math.max(1, Math.round(width / 10)), Math.max(1, Math.round(height / 10)));
+  const backdrop = makeCanvas(Math.max(1, Math.round(width / 40)), Math.max(1, Math.round(height / 40)));
+  const ctx = main.getContext('2d');
+  const softCtx = soft.getContext('2d');
+  const backdropCtx = backdrop.getContext('2d');
+  const filters = supportsCanvasFilter();
+  const clip = {
+    main,
+    soft,
+    backdrop,
+    width,
+    height,
+    rotate: 0,
+    video,
+    capture() {
+      if (video.readyState < 2) return;
+      if (look?.filter && filters) ctx.filter = look.filter;
+      ctx.drawImage(video, 0, 0, width, height);
+      ctx.filter = 'none';
+      if (look?.tint) {
+        ctx.globalCompositeOperation = look.tint[1];
+        ctx.fillStyle = look.tint[0];
+        ctx.fillRect(0, 0, width, height);
+      }
+      if (look?.lift) {
+        ctx.globalCompositeOperation = 'lighten';
+        ctx.fillStyle = look.lift;
+        ctx.fillRect(0, 0, width, height);
+      }
+      ctx.globalCompositeOperation = 'source-over';
+      softCtx.drawImage(main, 0, 0, soft.width, soft.height);
+      if (filters) backdropCtx.filter = 'blur(1.5px) brightness(0.8) saturate(1.2)';
+      backdropCtx.drawImage(soft, -2, -2, backdrop.width + 4, backdrop.height + 4);
+    },
+  };
+  clip.capture();
+  return clip;
 }

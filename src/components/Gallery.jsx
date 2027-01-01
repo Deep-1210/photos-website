@@ -2,11 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowLeft, ArrowUpDown, Clapperboard, Download, EyeOff, Heart, Images, LoaderCircle, Pencil, Play, QrCode, Shuffle, SquareCheckBig, Trash2 } from 'lucide-react';
 import PhotoCard from './PhotoCard.jsx';
+import DateScrubber from './DateScrubber.jsx';
 import SearchBar from './SearchBar.jsx';
 import LoadingSkeleton from './LoadingSkeleton.jsx';
 import { EmptyState, ErrorState, NoFavoritesState, NoResultsState, UnconfiguredState } from './StatusStates.jsx';
 import useInfiniteScroll from '../hooks/useInfiniteScroll.js';
-import { formatCount, formatMediaCount, getMonthKey, getMonthLabel } from '../utils/imageHelpers.js';
+import { formatCount, formatMediaCount, getMonthKey, getMonthLabel, getYearKey } from '../utils/imageHelpers.js';
 import { formatDateRange } from '../utils/albumHelpers.js';
 
 const PAGE_SIZE = 30;
@@ -147,11 +148,87 @@ export default function Gallery({
   );
   const hasMore = visibleCount < photos.length;
 
+  // ---- Date scrubber: months in gallery order, the month at the top of the screen, and jumping.
+  const sectionRef = useRef(null);
+  const months = useMemo(() => {
+    const list = [];
+    photos.forEach((photo, index) => {
+      const key = getMonthKey(photo);
+      const last = list[list.length - 1];
+      if (last && last.key === key) last.count += 1;
+      else list.push({ key, label: getMonthLabel(photo), year: getYearKey(photo), start: index, count: 1 });
+    });
+    return list;
+  }, [photos]);
+  const showScrubber = status === 'success' && months.length >= 3 && photos.length >= 40;
+  const [scrub, setScrub] = useState({ visible: false, active: null });
+  useEffect(() => {
+    if (!showScrubber) {
+      setScrub((current) => (current.visible ? { ...current, visible: false } : current));
+      return undefined;
+    }
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const section = sectionRef.current;
+      if (!section) return;
+      const rect = section.getBoundingClientRect();
+      const visible = rect.top < window.innerHeight * 0.4 && rect.bottom > window.innerHeight * 0.6;
+      let active = null;
+      for (const element of section.querySelectorAll('[data-month]')) {
+        if (element.getBoundingClientRect().top <= 150) active = element.dataset.month;
+        else break;
+      }
+      setScrub((current) => {
+        const next = { visible, active: active || current.active || months[0]?.key };
+        return current.visible === next.visible && current.active === next.active ? current : next;
+      });
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+    };
+  }, [showScrubber, months]);
+
+  const pendingJumpRef = useRef(null);
+  const scrollToMonth = useCallback((key) => {
+    const element = sectionRef.current?.querySelector(`[data-month="${CSS.escape(key)}"]`);
+    if (!element) return false;
+    const navOffset = window.innerWidth >= 1024 ? 80 : 64;
+    window.scrollTo({ top: element.getBoundingClientRect().top + window.scrollY - navOffset + 1, behavior: 'instant' });
+    return true;
+  }, []);
+  const jumpToMonth = useCallback(
+    (key) => {
+      const month = months.find((item) => item.key === key);
+      if (!month) return;
+      const needed = Math.min(photos.length, month.start + PAGE_SIZE);
+      if (needed > visibleCount) {
+        // Render up to that month first; the effect below scrolls once it's there.
+        pendingJumpRef.current = key;
+        setVisibleCount(needed);
+      } else scrollToMonth(key);
+    },
+    [months, photos.length, visibleCount, scrollToMonth],
+  );
+
   const loadMore = useCallback(() => {
     setVisibleCount((count) => Math.min(count + PAGE_SIZE, photos.length));
   }, [photos.length]);
 
   const sentinelRef = useInfiniteScroll({ onLoadMore: loadMore, hasMore, trigger: visibleCount });
+
+  useEffect(() => {
+    const key = pendingJumpRef.current;
+    if (key && scrollToMonth(key)) pendingJumpRef.current = null;
+  }, [groups, scrollToMonth]);
 
   const isReady = status === 'success';
   const resultLabel = query ? `${formatCount(photos.length)} found` : '';
@@ -190,7 +267,7 @@ export default function Gallery({
       <>
         <div className="space-y-10">
           {groups.map((group) => (
-            <div key={group.key}>
+            <div key={group.key} data-month={group.key}>
               <div className="sticky top-16 z-10 -mx-4 mb-4 flex items-baseline gap-3 bg-canvas/90 px-4 py-3 backdrop-blur-md sm:-mx-8 sm:px-8 lg:top-20">
                 <h3 className="font-display text-2xl font-semibold tracking-tight">{group.label}</h3>
                 <span className="text-sm text-muted">{formatCount(monthCounts.get(group.key) || group.items.length)}</span>
@@ -252,7 +329,8 @@ export default function Gallery({
       : 'Every photograph, gathered in one place.';
 
   return (
-    <section id="gallery" className="scroll-mt-20 py-16 sm:py-24">
+    <section id="gallery" ref={sectionRef} className="scroll-mt-20 py-16 sm:py-24">
+      <DateScrubber months={months} total={photos.length} activeKey={scrub.active} visible={showScrubber && scrub.visible} onJump={jumpToMonth} />
       <div className="mx-auto max-w-[96rem] px-4 sm:px-8">
         <motion.div
           initial={{ opacity: 0, y: 20 }}

@@ -19,7 +19,8 @@ export function buildAlbums(photos) {
     album.count += 1;
     if (photo.isVideo) album.videoCount += 1;
     else album.photoCount += 1;
-    if (!album.cover || (album.cover.isVideo && !photo.isVideo)) album.cover = photo;
+    if (!album.chosenCover && (photo.cover || !album.cover || (album.cover.isVideo && !photo.isVideo))) album.cover = photo;
+    if (photo.cover && !photo.isVideo) album.chosenCover = true; // an editor picked this one
     // A few photos to flip through when the album card is hovered.
     if (!photo.isVideo && album.previews.length < PREVIEW_COUNT) album.previews.push(photo);
     const date = photo.displayDate;
@@ -28,6 +29,8 @@ export function buildAlbums(photos) {
       if (!album.earliest || date < album.earliest) album.earliest = date;
     }
   }
+  // The chosen cover leads the hover previews.
+  for (const album of albums.values()) if (album.chosenCover) album.previews = [album.cover, ...album.previews.filter((photo) => photo.id !== album.cover.id)].slice(0, PREVIEW_COUNT);
   return [...albums.values()].sort((a, b) => (b.latest?.getTime() || 0) - (a.latest?.getTime() || 0) || a.name.localeCompare(b.name));
 }
 

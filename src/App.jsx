@@ -6,6 +6,8 @@ import RecentPhotos from './components/RecentPhotos.jsx';
 import Albums from './components/Albums.jsx';
 import People from './components/People.jsx';
 import OnThisDay from './components/OnThisDay.jsx';
+import YearsStrip from './components/YearsStrip.jsx';
+import { buildYears } from './utils/yearReview.js';
 import Places from './components/Places.jsx';
 import PhotoFlight from './components/PhotoFlight.jsx';
 import DownloadPanel from './components/DownloadPanel.jsx';
@@ -20,8 +22,10 @@ import useFavorites from './hooks/useFavorites.js';
 import useTheme from './hooks/useTheme.js';
 import useInstallPrompt from './hooks/useInstallPrompt.js';
 import useDriveAuth from './hooks/useDriveAuth.js';
-import { addNames, removeKey, renameKey, setCaption, setHidden, updateFileMeta } from './services/driveTagService.js';
-import { getDriveConfig } from './services/googleDriveService.js';
+import { addNames, removeKey, renameKey, rotateBy, setCaption, setCover, setFeatured, setHidden, updateFileMeta } from './services/driveTagService.js';
+import { getDriveConfig, getUploadFolder } from './services/googleDriveService.js';
+import { getClientId } from './services/driveAuth.js';
+import GuestUploadCta from './components/GuestUploadCta.jsx';
 import { runWithConcurrency } from './utils/async.js';
 import { buildAlbums } from './utils/albumHelpers.js';
 import { buildPeople, personKey, splitNames } from './utils/peopleHelpers.js';
@@ -35,6 +39,10 @@ import { buildShareUrl, getUrlParam, setUrlParam } from './utils/shareHelpers.js
 const Lightbox = lazy(() => import('./components/Lightbox.jsx'));
 const Slideshow = lazy(() => import('./components/Slideshow.jsx'));
 const HighlightMaker = lazy(() => import('./components/HighlightMaker.jsx'));
+const CollageMaker = lazy(() => import('./components/CollageMaker.jsx'));
+const YearInReview = lazy(() => import('./components/YearInReview.jsx'));
+const CleanUp = lazy(() => import('./components/CleanUp.jsx'));
+const FaceSuggestions = lazy(() => import('./components/FaceSuggestions.jsx'));
 const QrDialog = lazy(() => import('./components/QrDialog.jsx'));
 const PromptDialog = lazy(() => import('./components/PromptDialog.jsx'));
 
@@ -75,6 +83,9 @@ export default function App() {
   const [viewer, setViewer] = useState(null); // { photos, index }
   const [slideshow, setSlideshow] = useState(null); // { photos, index }
   const [videoMaker, setVideoMaker] = useState(null); // { photos, title }
+  const [collage, setCollage] = useState(null); // { photos, title }
+  const [yearStory, setYearStory] = useState(null); // a year number
+  const [editorTool, setEditorTool] = useState(null); // 'cleanup' | 'faces'
   const [qr, setQr] = useState(null); // { url, title, subtitle }
   const [toast, setToast] = useState(null);
   const [busyIds, setBusyIds] = useState(() => new Set()); // photos being saved to Drive
@@ -119,6 +130,21 @@ export default function App() {
   const albums = useMemo(() => buildAlbums(photos), [photos]);
   const photoMap = useMemo(() => new Map(allPhotos.map((photo) => [photo.id, photo])), [allPhotos]);
   const onThisDay = useMemo(() => buildOnThisDay(photos), [photos]);
+  const years = useMemo(() => buildYears(photos, favoriteIds), [photos, favoriteIds]);
+  // Found by the latest Drive scan; re-read whenever the library changes.
+  const uploadFolder = useMemo(() => (status === 'success' && getClientId() ? getUploadFolder() : null), [status, allPhotos]); // eslint-disable-line react-hooks/exhaustive-deps
+  const uploadPhotos = useCallback(async () => {
+    try {
+      const { openGuestUploader } = await import('./uploads/guestUpload.js');
+      const count = await openGuestUploader({ folder: uploadFolder, apiKey: getDriveConfig().apiKey });
+      if (count) {
+        showToast(`Thank you! ${count === 1 ? '1 photo' : `${count} photos`} added. They appear in a moment.`);
+        setTimeout(retry, 4000); // give Drive a moment to make thumbnails
+      }
+    } catch (err) {
+      showToast(err.message || 'Upload failed');
+    }
+  }, [uploadFolder, showToast, retry]);
   const placePhotos = useMemo(() => photos.filter((photo) => photo.location), [photos]);
   const people = useMemo(() => buildPeople(photos), [photos]);
   const collection = useMemo(() => {
@@ -181,7 +207,7 @@ export default function App() {
     setViewer({ photos: list, index });
     const thumb = !photo.isVideo && !prefersReducedMotion() ? takeClickedThumb(clickedThumbRef, photo.id) : null;
     if (thumb) {
-      setFlight({ key: Date.now(), phase: 'open', src: thumb.src, from: thumb.rect, radius: thumb.radius, ratio: photo.aspectRatio || thumb.rect.width / thumb.rect.height });
+      setFlight({ key: Date.now(), phase: 'open', src: thumb.src, from: thumb.rect, radius: thumb.radius, ratio: photo.aspectRatio || thumb.rect.width / thumb.rect.height, rotate: photo.rotate || 0 });
     }
   }, []);
 
@@ -290,10 +316,11 @@ export default function App() {
   const closeSlideshow = useCallback(() => setSlideshow(null), []);
 
   const startVideo = useCallback((list, title) => {
-    const images = onlyImages(list);
-    if (images.length >= 2) setVideoMaker({ photos: images, title });
+    // Videos come along too: the studio can use them as clips.
+    if (onlyImages(list).length >= 2) setVideoMaker({ photos: list, title });
   }, []);
   const closeVideo = useCallback(() => setVideoMaker(null), []);
+  const closeCollage = useCallback(() => setCollage(null), []);
 
   const focusSearch = useCallback(() => {
     scrollToGallery();
@@ -337,7 +364,7 @@ export default function App() {
           const ratio = photo.aspectRatio || thumb.rect.width / thumb.rect.height;
           const from = fitRect(stage.getBoundingClientRect(), ratio);
           stage.style.opacity = '0'; // the flying copy takes its place
-          setFlight({ key: Date.now(), phase: 'close', src: thumb.src, from, to: thumb.rect, radius: thumb.radius, ratio });
+          setFlight({ key: Date.now(), phase: 'close', src: thumb.src, from, to: thumb.rect, radius: thumb.radius, ratio, rotate: photo.rotate || 0 });
         }
       }
       setViewer(null);
@@ -417,6 +444,27 @@ export default function App() {
     [applyMetaChange], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
+  const rotatePhotos = useCallback(
+    (ids, degrees) => applyMetaChange(ids, rotateBy(degrees), (count) => `Turned ${plural(count)} ${degrees > 0 ? 'right' : 'left'}`),
+    [applyMetaChange], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const setPhotosFeatured = useCallback(
+    (ids, featured) =>
+      applyMetaChange(ids, setFeatured(featured), (count) => (featured ? `Featured ${plural(count)} on the home page` : `${plural(count)} no longer featured`)),
+    [applyMetaChange], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  /** One cover per album: choosing a new one clears the old. */
+  const setAlbumCover = useCallback(
+    async (photo, on = true) => {
+      if (!photo.albumId) return false;
+      if (!on) return applyMetaChange([photo.id], setCover(false), () => `${photo.albumName} uses its newest photo as the cover again`);
+      const previous = allPhotos.filter((item) => item.albumId === photo.albumId && item.cover && item.id !== photo.id).map((item) => item.id);
+      if (previous.length && !(await applyMetaChange(previous, setCover(false), () => 'Old cover cleared'))) return false;
+      return applyMetaChange([photo.id], setCover(true), () => `New cover for ${photo.albumName}`);
+    },
+    [applyMetaChange, allPhotos],
+  );
+
   const signIn = useCallback(async () => {
     try {
       await auth.signIn();
@@ -452,8 +500,11 @@ export default function App() {
       removePeople,
       setCaption: saveCaption,
       setHidden: setPhotosHidden,
+      rotate: rotatePhotos,
+      setFeatured: setPhotosFeatured,
+      setAlbumCover,
     }),
-    [auth.enabled, auth.isSignedIn, auth.signingIn, signIn, signOut, peopleNames, busyIds, addPeople, removePeople, saveCaption, setPhotosHidden],
+    [auth.enabled, auth.isSignedIn, auth.signingIn, signIn, signOut, peopleNames, busyIds, addPeople, removePeople, saveCaption, setPhotosHidden, rotatePhotos, setPhotosFeatured, setAlbumCover],
   );
 
   const toggleSelect = useCallback((id) => {
@@ -647,9 +698,11 @@ export default function App() {
         <Hero photos={photos} status={status} onExplore={scrollToGallery} onSurprise={surpriseMe} onOpenPhoto={openById} />
         <RecentPhotos photos={recentPhotos} status={status} onOpen={openById} />
         <OnThisDay memories={onThisDay} onOpen={openPhotoList} />
+        <YearsStrip years={years} onOpenYear={setYearStory} />
         <Albums albums={albums} status={status} onOpenAlbum={openAlbum} onPlayAlbum={playAlbum} />
         <People people={people} status={status} onOpenPerson={openPerson} />
         <Places photos={placePhotos} onOpenPhotos={openPhotoList} />
+        <GuestUploadCta folder={uploadFolder} onUpload={uploadPhotos} />
         <Gallery
           photos={galleryPhotos}
           libraryCount={photos.length}
@@ -733,6 +786,32 @@ export default function App() {
         </AnimatePresence>
       </Suspense>
       <Suspense fallback={null}>
+        <AnimatePresence>
+          {yearStory && (
+            <YearInReview
+              key="year"
+              photos={photos}
+              year={yearStory}
+              favoriteIds={favoriteIds}
+              onClose={() => setYearStory(null)}
+              onMakeVideo={(list, title) => {
+                setYearStory(null);
+                startVideo(list, title);
+              }}
+            />
+          )}
+        </AnimatePresence>
+      </Suspense>
+      <Suspense fallback={null}>
+        <AnimatePresence>
+          {auth.isSignedIn && editorTool === 'cleanup' && <CleanUp key="cleanup" photos={photos} favoriteIds={favoriteIds} editor={editor} onClose={() => setEditorTool(null)} />}
+          {auth.isSignedIn && editorTool === 'faces' && <FaceSuggestions key="faces" photos={photos} editor={editor} onClose={() => setEditorTool(null)} />}
+        </AnimatePresence>
+      </Suspense>
+      <Suspense fallback={null}>
+        <AnimatePresence>{collage && <CollageMaker key="collage" photos={collage.photos} title={collage.title} onClose={closeCollage} onToast={showToast} />}</AnimatePresence>
+      </Suspense>
+      <Suspense fallback={null}>
         <AnimatePresence>{qr && <QrDialog key="qr" url={qr.url} title={qr.title} subtitle={qr.subtitle} onClose={closeQr} />}</AnimatePresence>
       </Suspense>
 
@@ -740,7 +819,7 @@ export default function App() {
         <AnimatePresence>{dialogConfig && <PromptDialog key={dialog.kind} {...dialogConfig} onClose={() => setDialog(null)} />}</AnimatePresence>
       </Suspense>
 
-      <AnimatePresence>{auth.isSignedIn && <EditorBar key="editor" user={auth.user} onSignOut={signOut} hidden={selectMode} />}</AnimatePresence>
+      <AnimatePresence>{auth.isSignedIn && <EditorBar key="editor" user={auth.user} onSignOut={signOut} hidden={selectMode} onCleanUp={() => setEditorTool('cleanup')} onFaces={() => setEditorTool('faces')} />}</AnimatePresence>
       <AnimatePresence>
         {selectMode && (
           <SelectionBar
@@ -753,6 +832,13 @@ export default function App() {
             onDownload={() => requestDownload(selectedPhotos, `${galleryLabel} (${selectedPhotos.length})`)}
             onMakeVideo={() => startVideo(selectedPhotos, galleryLabel === 'Hidden photos' ? 'Memories' : galleryLabel)}
             canMakeVideo={onlyImages(selectedPhotos).length >= 2}
+            onMakeCollage={() => setCollage({ photos: onlyImages(selectedPhotos), title: collection?.name || '' })}
+            canMakeCollage={onlyImages(selectedPhotos).length >= 2}
+            allFeatured={selectedPhotos.length > 0 && selectedPhotos.every((photo) => photo.featured)}
+            onToggleFeatured={async () => {
+              const ok = await setPhotosFeatured([...selectedIds], !selectedPhotos.every((photo) => photo.featured));
+              if (ok) exitSelectMode();
+            }}
             canEdit={canEdit}
             onAddPeople={() => setDialog({ kind: 'bulkAdd' })}
             onRemovePeople={() => setDialog({ kind: 'bulkRemove' })}

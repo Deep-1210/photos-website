@@ -29,6 +29,7 @@ function PhotoCard({ photo, index, onOpen, priority = false, isFavorite = false,
         {!ratio && <span className="skeleton absolute inset-0" aria-hidden="true" />}
         <FallbackImage
           sources={sources}
+          rotate={photo.rotate}
           alt={photo.title}
           loading={priority ? 'eager' : 'lazy'}
           fetchPriority={priority ? 'high' : 'auto'}

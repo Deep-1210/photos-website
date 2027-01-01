@@ -35,7 +35,7 @@ function ThumbnailStrip({ photos, index, onSelect }) {
                   active ? 'opacity-100 ring-2 ring-white ring-offset-2 ring-offset-stone-950' : 'opacity-45 hover:opacity-90'
                 }`}
               >
-                <FallbackImage sources={getThumbnailSources(photo, 160)} alt="" className="h-full w-full object-cover" />
+                <FallbackImage sources={getThumbnailSources(photo, 160)} rotate={photo.rotate} alt="" className="h-full w-full object-cover" />
                 {photo.isVideo && (
                   <span className="absolute inset-0 flex items-center justify-center bg-black/30">
                     <Play className="h-4 w-4 text-white" fill="currentColor" />

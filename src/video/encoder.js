@@ -48,6 +48,7 @@ export async function prepareSoundtrack(buffer, duration) {
   const context = new OfflineAudioContext(2, length, SAMPLE_RATE);
   const source = context.createBufferSource();
   source.buffer = buffer;
+  source.loop = duration > buffer.duration; // a hand-picked edit can outlast the song
   const gain = context.createGain();
   gain.gain.setValueAtTime(0, 0);
   gain.gain.linearRampToValueAtTime(1, 0.15);
@@ -101,7 +102,7 @@ export async function encodeFast({ timeline, renderer, soundtrack, onProgress, s
       if (signal?.aborted) throw abortError();
       if (failure) throw failure;
       const t = i / fps;
-      await renderer.ensure(t, 2);
+      await renderer.prepareFrame(t);
       renderer.draw(ctx, t);
       let frameSource = canvas;
       if (output) {
@@ -175,7 +176,7 @@ export async function recordRealtime({ timeline, renderer, soundtrack, onProgres
   const chunks = [];
   recorder.ondataavailable = (event) => event.data.size && chunks.push(event.data);
 
-  await renderer.ensure(0, 4);
+  await renderer.prepareFrame(0);
   renderer.draw(ctx, 0);
   const finished = new Promise((resolve) => (recorder.onstop = resolve));
   recorder.start(1000);
@@ -190,6 +191,7 @@ export async function recordRealtime({ timeline, renderer, soundtrack, onProgres
       }
       const t = Math.max(0, audioContext.currentTime - startAt);
       renderer.ensure(t + 1.5, 3); // load ahead without waiting
+      renderer.syncClips(Math.min(t, duration), true);
       renderer.draw(ctx, Math.min(t, duration));
       onProgress?.(Math.min(1, t / duration));
       if (t >= duration) resolve();
@@ -198,6 +200,7 @@ export async function recordRealtime({ timeline, renderer, soundtrack, onProgres
     requestAnimationFrame(tick);
   }).finally(() => {
     if (recorder.state !== 'inactive') recorder.stop();
+    renderer.syncClips(0, null);
     renderer.audioSource?.stop?.();
     audioContext.close?.();
   });

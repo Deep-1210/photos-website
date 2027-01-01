@@ -10,6 +10,21 @@ const SWIPE_DISTANCE = 70;
 const TAP_SLOP = 6;
 
 const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
+
+/** Turns its contents by the photo's website rotation, keeping the box the photo is fitted into. */
+function Turned({ rotate = 0, children }) {
+  if (rotate === 90 || rotate === 270) {
+    return (
+      <span className="rot-frame">
+        <span className="rot-img block" style={{ '--rot': `${rotate}deg` }}>
+          {children}
+        </span>
+      </span>
+    );
+  }
+  if (rotate === 180) return <span className="relative block h-full w-full" style={{ rotate: '180deg' }}>{children}</span>;
+  return children;
+}
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 /** Point relative to the element's centre. */
@@ -56,7 +71,9 @@ const ZoomableImage = forwardRef(function ZoomableImage({ photo, onSwipe, onBack
     const boxWidth = container.clientWidth;
     const boxHeight = container.clientHeight;
     const image = imageRef.current;
-    const ratio = image?.naturalWidth ? image.naturalWidth / image.naturalHeight : photo.aspectRatio || boxWidth / boxHeight;
+    const turned = photo.rotate === 90 || photo.rotate === 270;
+    const natural = image?.naturalWidth ? image.naturalWidth / image.naturalHeight : null;
+    const ratio = natural ? (turned ? 1 / natural : natural) : photo.aspectRatio || boxWidth / boxHeight;
     let width = boxWidth;
     let height = boxWidth / ratio;
     if (height > boxHeight) {
@@ -64,7 +81,7 @@ const ZoomableImage = forwardRef(function ZoomableImage({ photo, onSwipe, onBack
       width = boxHeight * ratio;
     }
     return { width, height, boxWidth, boxHeight };
-  }, [photo.aspectRatio]);
+  }, [photo.aspectRatio, photo.rotate]);
 
   const applyView = useCallback(
     (scale, x, y) => {
@@ -271,6 +288,7 @@ const ZoomableImage = forwardRef(function ZoomableImage({ photo, onSwipe, onBack
             }}
           >
             {/* The cached gallery thumbnail, blurred, while the high-resolution file loads. */}
+            <Turned rotate={photo.rotate}>
             {!loaded && (
               <img
                 src={getThumbnailUrl(photo, 640)}
@@ -292,6 +310,7 @@ const ZoomableImage = forwardRef(function ZoomableImage({ photo, onSwipe, onBack
               onError={() => setSourceIndex((value) => value + 1)}
               className={`relative h-full w-full object-contain transition-opacity duration-500 ${loaded ? 'opacity-100' : 'opacity-0'}`}
             />
+            </Turned>
           </div>
           {!loaded && (
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
