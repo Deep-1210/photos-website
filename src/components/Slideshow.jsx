@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, LoaderCircle, Maximize, Minimize, Music, Pau
 import { formatCount, formatDate, getFullImageSources, getFullImageUrl, getMediaUrl, preloadImage } from '../utils/imageHelpers.js';
 import { getDriveConfig } from '../services/googleDriveService.js';
 import { lockScroll } from '../utils/scrollLock.js';
+import { useT } from '../i18n/index.jsx';
 
 const CONTROLS_IDLE_MS = 2800;
 const INTRO_MS = 2400;
@@ -118,6 +119,7 @@ function Segmented({ options, value, onChange, label }) {
 }
 
 export default function Slideshow({ photos, startIndex = 0, title, tracks = [], onClose }) {
+  const t = useT();
   const containerRef = useRef(null);
   const idleTimerRef = useRef(0);
   const audioRef = useRef(null);
@@ -301,7 +303,7 @@ export default function Slideshow({ photos, startIndex = 0, title, tracks = [], 
       ref={containerRef}
       role="dialog"
       aria-modal="true"
-      aria-label="Photo slideshow"
+      aria-label={t('Photo slideshow')}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
@@ -353,7 +355,7 @@ export default function Slideshow({ photos, startIndex = 0, title, tracks = [], 
               {title}
             </motion.p>
             <motion.p initial={{ opacity: 0 }} animate={{ opacity: 0.7 }} transition={{ duration: 0.9, delay: 0.5 }} className="mt-4 text-sm uppercase tracking-[0.3em]">
-              {formatCount(total)} {total === 1 ? 'photo' : 'photos'}
+              {t.plural(total, '1 photo', '{count} photos')}
             </motion.p>
           </motion.div>
         )}
@@ -374,7 +376,7 @@ export default function Slideshow({ photos, startIndex = 0, title, tracks = [], 
             {photo.displayDate ? ` · ${formatDate(photo.displayDate)}` : ''}
           </p>
         </div>
-        <button type="button" onClick={onClose} className="icon-btn-dark bg-white/10" aria-label="Exit slideshow" title="Exit (Esc)">
+        <button type="button" onClick={onClose} className="icon-btn-dark bg-white/10" aria-label={t('Exit slideshow')} title={t('Exit (Esc)')}>
           <X className="h-5 w-5" />
         </button>
       </div>
@@ -390,19 +392,19 @@ export default function Slideshow({ photos, startIndex = 0, title, tracks = [], 
               transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
               className="w-[min(26rem,100%)] space-y-4 rounded-3xl border border-white/10 bg-stone-900/90 p-5 backdrop-blur-xl"
               role="group"
-              aria-label="Slideshow settings"
+              aria-label={t('Slideshow settings')}
             >
               <div>
-                <p className="mb-2 text-[11px] uppercase tracking-[0.16em] text-white/50">Transition</p>
-                <Segmented label="Transition" value={transition} onChange={(value) => updateSettings({ transition: value })} options={TRANSITIONS.map((t) => ({ value: t.key, label: t.label }))} />
+                <p className="mb-2 text-[11px] uppercase tracking-[0.16em] text-white/50">{t('Transition')}</p>
+                <Segmented label={t('Transition')} value={transition} onChange={(value) => updateSettings({ transition: value })} options={TRANSITIONS.map((item) => ({ value: item.key, label: t(item.label) }))} />
               </div>
               <div>
-                <p className="mb-2 text-[11px] uppercase tracking-[0.16em] text-white/50">Time per photo</p>
-                <Segmented label="Time per photo" value={seconds} onChange={(value) => updateSettings({ seconds: value })} options={SPEEDS.map((s) => ({ value: s, label: `${s}s` }))} />
+                <p className="mb-2 text-[11px] uppercase tracking-[0.16em] text-white/50">{t('Time per photo')}</p>
+                <Segmented label={t('Time per photo')} value={seconds} onChange={(value) => updateSettings({ seconds: value })} options={SPEEDS.map((s) => ({ value: s, label: t('{seconds}s', { seconds: s }) }))} />
               </div>
               <div className="flex items-center justify-between gap-4">
                 <label htmlFor="slideshow-music" className="text-[11px] uppercase tracking-[0.16em] text-white/50">
-                  Music
+                  {t('Music')}
                 </label>
                 <select
                   id="slideshow-music"
@@ -410,34 +412,34 @@ export default function Slideshow({ photos, startIndex = 0, title, tracks = [], 
                   onChange={(event) => changeMusic(event.target.value)}
                   className="h-9 min-w-0 max-w-[15rem] flex-1 cursor-pointer rounded-full border border-white/15 bg-white/5 px-3 text-sm text-white outline-none focus:border-white/40 [&>option]:bg-stone-900"
                 >
-                  <option value="none">No music</option>
+                  <option value="none">{t('No music')}</option>
                   {tracks.map((track) => (
                     <option key={track.id} value={track.id}>
                       {track.title}
                     </option>
                   ))}
-                  <option value={DEVICE_MUSIC}>{deviceSong ? `On this device: ${deviceSong.name}` : 'Choose a song on this device…'}</option>
+                  <option value={DEVICE_MUSIC}>{deviceSong ? t('On this device: {name}', { name: deviceSong.name }) : t('Choose a song on this device…')}</option>
                 </select>
                 <input ref={fileInputRef} type="file" accept="audio/*" className="hidden" onChange={pickDeviceSong} />
               </div>
-              {!tracks.length && <p className="text-xs text-white/45">Tip: put MP3 files in the Google Drive folder to offer them here for everyone.</p>}
+              {!tracks.length && <p className="text-xs text-white/45">{t('Tip: put MP3 files in the Google Drive folder to offer them here for everyone.')}</p>}
             </motion.div>
           )}
         </AnimatePresence>
 
         <div className="flex items-center gap-1 rounded-full bg-white/10 p-1.5 backdrop-blur-md">
-          <button type="button" onClick={prev} className="icon-btn-dark" aria-label="Previous photo">
+          <button type="button" onClick={prev} className="icon-btn-dark" aria-label={t('Previous photo')}>
             <ChevronLeft className="h-5 w-5" />
           </button>
           <button
             type="button"
             onClick={() => setPlaying((value) => !value)}
             className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-white text-ink transition-transform hover:scale-105"
-            aria-label={playing ? 'Pause slideshow' : 'Play slideshow'}
+            aria-label={playing ? t('Pause slideshow') : t('Play slideshow')}
           >
             {playing ? <Pause className="h-5 w-5" fill="currentColor" /> : <Play className="ml-0.5 h-5 w-5" fill="currentColor" />}
           </button>
-          <button type="button" onClick={next} className="icon-btn-dark" aria-label="Next photo">
+          <button type="button" onClick={next} className="icon-btn-dark" aria-label={t('Next photo')}>
             <ChevronRight className="h-5 w-5" />
           </button>
           <span className="mx-1 h-6 w-px bg-white/20" />
@@ -446,13 +448,13 @@ export default function Slideshow({ photos, startIndex = 0, title, tracks = [], 
             onClick={toggleShuffle}
             className={`icon-btn-dark ${settings.shuffle ? 'bg-white/20 text-white' : ''}`}
             aria-pressed={settings.shuffle}
-            aria-label="Shuffle"
-            title="Shuffle (S)"
+            aria-label={t('Shuffle')}
+            title={t('Shuffle (S)')}
           >
             <Shuffle className="h-4.5 w-4.5" />
           </button>
           {hasMusic && (
-            <button type="button" onClick={() => setMuted((value) => !value)} className="icon-btn-dark" aria-label={muted ? 'Unmute music' : 'Mute music'} title="Mute (M)">
+            <button type="button" onClick={() => setMuted((value) => !value)} className="icon-btn-dark" aria-label={muted ? t('Unmute music') : t('Mute music')} title={t('Mute (M)')}>
               {muted ? <VolumeX className="h-4.5 w-4.5" /> : <Volume2 className="h-4.5 w-4.5" />}
             </button>
           )}
@@ -461,12 +463,12 @@ export default function Slideshow({ photos, startIndex = 0, title, tracks = [], 
             onClick={() => setSettingsOpen((open) => !open)}
             className={`icon-btn-dark ${settingsOpen ? 'bg-white/20 text-white' : ''}`}
             aria-expanded={settingsOpen}
-            aria-label="Slideshow settings"
-            title="Transition, speed and music"
+            aria-label={t('Slideshow settings')}
+            title={t('Transition, speed and music')}
           >
             {hasMusic ? <Music className="h-4.5 w-4.5" /> : <Settings2 className="h-4.5 w-4.5" />}
           </button>
-          <button type="button" onClick={toggleFullscreen} className="icon-btn-dark" aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}>
+          <button type="button" onClick={toggleFullscreen} className="icon-btn-dark" aria-label={isFullscreen ? t('Exit fullscreen') : t('Enter fullscreen')}>
             {isFullscreen ? <Minimize className="h-4.5 w-4.5" /> : <Maximize className="h-4.5 w-4.5" />}
           </button>
         </div>

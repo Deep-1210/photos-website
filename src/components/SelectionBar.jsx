@@ -1,16 +1,19 @@
 import { motion } from 'framer-motion';
-import { BookOpen, CalendarClock, Clapperboard, Columns2, Download, Eye, Gift, LayoutGrid, MessageSquareText, Star, EyeOff, UserMinus, UserPlus, X } from 'lucide-react';
+import { BookOpen, CalendarClock, CalendarDays, Puzzle, Clapperboard, Columns2, Download, Eye, Gift, LayoutGrid, MessageSquareText, Star, EyeOff, UserMinus, UserPlus, X } from 'lucide-react';
 import MoreMenu from './MoreMenu.jsx';
 import { formatCount } from '../utils/imageHelpers.js';
 
 /** Action bar for select mode: download, tag, untag or hide many photos at once. */
-export default function SelectionBar({ count, total, onSelectAll, onClear, onDownload, onMakeVideo, canMakeVideo, onMakeCollage, canMakeCollage, onToggleFeatured, allFeatured, canEdit, onAddPeople, onRemovePeople, onToggleHidden, hiddenView, onDone, busy, imageCount = 0, onMakeBook, onMakeCard, onCompare, onBulkCaption, onBulkDate }) {
+export default function SelectionBar({ count, total, onSelectAll, onClear, onDownload, onMakeVideo, canMakeVideo, onMakeCollage, canMakeCollage, onToggleFeatured, allFeatured, canEdit, onAddPeople, onRemovePeople, onToggleHidden, hiddenView, onDone, busy, imageCount = 0, onMakeBook, onMakeCard, onCompare, onMakeCalendar, onMakePoster, onPuzzle, onBulkCaption, onBulkDate }) {
   const allSelected = count > 0 && count === total;
   const disabled = !count || busy;
   const more = [
     onMakeBook && { key: 'book', label: 'Photo book (PDF)', icon: BookOpen, onClick: onMakeBook, disabled: imageCount < 1 },
     onMakeCard && { key: 'card', label: 'Greeting card', icon: Gift, onClick: onMakeCard, disabled: imageCount < 1 },
     onCompare && { key: 'compare', label: 'Then & now', icon: Columns2, onClick: onCompare, disabled: imageCount < 2, hint: imageCount < 2 ? 'Select at least 2 photos' : undefined },
+    onMakeCalendar && { key: 'calendar', label: 'Photo calendar', icon: CalendarDays, onClick: onMakeCalendar, disabled: imageCount < 1 },
+    onMakePoster && { key: 'poster', label: 'Poster', icon: LayoutGrid, onClick: onMakePoster, disabled: imageCount < 1 },
+    onPuzzle && { key: 'puzzle', label: 'Photo puzzle', icon: Puzzle, onClick: onPuzzle, disabled: imageCount < 1 },
     canEdit && onBulkCaption && { key: 'caption', label: 'Caption…', icon: MessageSquareText, onClick: onBulkCaption, disabled: busy, divider: true },
     canEdit && onBulkDate && { key: 'date', label: 'Date…', icon: CalendarClock, onClick: onBulkDate, disabled: busy },
   ].filter(Boolean);

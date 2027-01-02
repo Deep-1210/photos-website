@@ -26,6 +26,13 @@ A premium photo and video gallery (light and dark themes) built with **React + V
 - **Greeting cards**: choose **Make a card** in the viewer's details panel, or select photos and choose **More → Greeting card** (then pick which photo to use). Ten designs (birthday, anniversary, wedding, Diwali, Holi, Eid, Christmas, New Year, thank you and plain), editable text, square, portrait or story shape, downloaded as a JPEG or shared
 - **Then & now**: select two photos and choose **More → Then & now** to compare them with a slider, side by side or stacked ("4 years apart"), and download the result
 - **Trip replay**: **Replay the journey** in Places (and **More → Trip replay** in the gallery) flies along the route between the places photos were taken, in date order, showing the photos at each stop, with play/pause, previous/next stop and 0.5×–2× speed
+- **Games**: **More → Who’s in this photo? quiz** shows a photo zoomed in and blurred, slowly revealing it, and asks who’s in it (built from your people tags, with scores, a personal best and a shareable score card). **More → Photo puzzle** turns a photo into a sliding or swap puzzle (3×3 to 5×5) with a timer, best times and an "I solved it" card
+- **Person stories**: on a person's page, **<Name>’s story** plays their photos through the years as a full-screen story: the first photo, a chapter per year, who they're often seen with, their favourite events and the latest photo
+- **Photo calendar**: **More → Photo calendar** makes a 12-month calendar PDF with the best photo for each month (swap any of them), marking birthdays and work anniversaries
+- **Poster**: **More → Poster** packs up to 200 photos into one big print (grid, mosaic, heart or big-centre layouts, A3 to A1), downloaded as a JPEG or PDF
+- **Birthdays and work anniversaries**: the home page wishes "Happy birthday, Anita!" on the day, with her photos and buttons to make a card or watch her story, and lists what's coming up this week. See [Birthdays and work anniversaries](#birthdays-and-work-anniversaries)
+- **Languages**: English, हिन्दी and ગુજરાતી, from the language button in the top bar (remembered on each device)
+- **Keyboard shortcuts**: press `?` (or **Keyboard shortcuts** in the footer) to see them all; `/` jumps to search
 - **Guest uploads** (optional): a **Were you there? Add your photos** card lets visitors upload into a "Guest uploads" folder with Google's own uploader. See [Guest uploads](#guest-uploads-optional)
 - **Animations**: photos grow out of their card into the viewer and shrink back on close, cards glide to their new place when you search, filter or sort, they fade in as you scroll, the hero collage drifts as you scroll, album covers flip through photos on hover, and hearts burst when you favorite. All of it turns off with the device's "reduce motion" setting
 - **Edit tags on the website** (optional): people who can edit the Drive folder sign in with Google and can add or remove names in the viewer, rename or remove a person everywhere, and tag many photos at once with Select mode. Changes are saved to Drive and show up straight away.
@@ -61,14 +68,16 @@ A premium photo and video gallery (light and dark themes) built with **React + V
 │   │                    OnThisDay, Places, MapView, PhotoFlight, DownloadPanel, CaptionEditor, HeartBurst,
 │   │                    HighlightMaker, StudioControls, PhotoChooser, CollageMaker, YearsStrip, YearInReview,
 │   │                    DateScrubber, CleanUp, FaceSuggestions, GuestUploadCta, MoreMenu, SmartSearchToggle,
-│   │                    BulkEditDialog, PhotoBook, GreetingCard, ThenAndNow, EventWall, PhotoEditor, TripReplay
-│   ├── services/        googleDriveService.js (reading Drive), libraryCache.js,
+│   │                    BulkEditDialog, PhotoBook, GreetingCard, ThenAndNow, EventWall, PhotoEditor, TripReplay,
+│   │                    PeopleQuiz, PhotoPuzzle, PersonStory, PhotoCalendar, PhotoPoster, CelebrationBanner,
+│   │                    PeopleDatesDialog, ShortcutsHelp
+│   ├── services/        googleDriveService.js (reading Drive), libraryCache.js, peopleDatesService.js,
 │   │                    driveAuth.js (Google sign-in), driveTagService.js (saving tags)
 │   ├── hooks/           useDrivePhotos, useInfiniteScroll, useFavorites, useTheme, useInstallPrompt,
 │   │                    useDriveAuth, useSmartSearch
 │   ├── utils/           imageHelpers.js, albumHelpers.js, peopleHelpers.js, descriptionHelpers.js,
 │   │                    shareHelpers.js, async.js, memoriesHelpers.js, flightHelpers.js, scrollLock.js,
-│   │                    zipDownload.js, zipPicker.js, tripStops.js
+│   │                    zipDownload.js, zipPicker.js, tripStops.js, peopleDates.js (birthdays and anniversaries)
 │   ├── collage/         drawCollage.js (collage layouts)
 │   ├── cleanup/         imageAnalysis.js (duplicate fingerprints and sharpness)
 │   ├── faces/           faceEngine.js (face finding and matching), faceCache.js (scan results in IndexedDB)
@@ -77,6 +86,9 @@ A premium photo and video gallery (light and dark themes) built with **React + V
 │   ├── book/            bookLayout.js (photo book pages), pdfWriter.js (PDF file)
 │   ├── cards/           drawCard.js (greeting card designs)
 │   ├── editing/         photoEdits.js (crop, adjust and filters)
+│   ├── games/           quiz and puzzle logic
+│   ├── print/           calendar and poster layouts
+│   ├── i18n/            languages (English, Hindi, Gujarati)
 │   ├── video/           styles.js (styles, looks, shapes), editOptions.js (studio edit options), beats.js (beat
 │   │                    detection), timeline.js (the edit), imageStore.js, renderer.js (drawing frames),
 │   │                    encoder.js (MP4 export)
@@ -152,6 +164,20 @@ Date: 2024-12-25 18:30
 - `Date: 2024-12-25` (optionally with a time, `18:30`) overrides the date the photo was taken, for sorting, month headings, On this day and everything else. Use it for scanned prints or a camera with the wrong clock. The details panel shows "Set on the website" for these dates.
 
 Editors normally set these with the buttons in the viewer, but typing them in Drive works too.
+
+### Birthdays and work anniversaries
+
+Editors open a person's page and press **Birthday & anniversary**. The dates are saved as lines in the **description of the main Drive folder** (right-click the folder → File information → Details), which you can also type by hand:
+
+```
+Birthday: Anita Shah, 14 March
+Birthday: Ravi, 2 October 1990
+Work anniversary: Ravi, 1 June 2019
+```
+
+- The name must match the person's tag. The birthday year is optional and is never shown; the work anniversary year counts the years ("Ravi’s 5th work anniversary").
+- Dates can also be written `1990-10-02`, `02/10/1990` (day first) or `October 2`.
+- Anyone who can open the folder can read its description, so only add dates people are happy to share.
 
 ### Slideshow and video music
 

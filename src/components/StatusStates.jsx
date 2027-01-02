@@ -1,4 +1,5 @@
 import { CircleAlert, FolderOpen, Heart, RefreshCw, SearchX, Settings } from 'lucide-react';
+import { useT } from '../i18n/index.jsx';
 
 function StateShell({ icon: Icon, tone = 'neutral', title, children, action }) {
   const toneClass = tone === 'error' ? 'bg-red-50 text-red-600 dark:bg-red-950/50 dark:text-red-400' : 'bg-accent-soft text-accent';
@@ -15,27 +16,30 @@ function StateShell({ icon: Icon, tone = 'neutral', title, children, action }) {
 }
 
 export function ErrorState({ error, onRetry }) {
+  const t = useT();
   return (
     <StateShell
       icon={CircleAlert}
       tone="error"
-      title="We couldn’t load the photos"
+      title={t('We couldn’t load the photos')}
       action={
         <button type="button" onClick={onRetry} className="btn-primary">
           <RefreshCw className="h-4 w-4" />
-          Try again
+          {t('Try again')}
         </button>
       }
     >
-      <p>{error?.message || 'Something went wrong while contacting Google Drive.'}</p>
+      <p>{error?.message ? t(error.message) : t('Something went wrong while contacting Google Drive.')}</p>
     </StateShell>
   );
 }
 
 export function UnconfiguredState() {
+  const t = useT();
   return (
-    <StateShell icon={Settings} title="Connect your Google Drive folder">
-      <p>
+    <StateShell icon={Settings} title={t('Connect your Google Drive folder')}>
+      {/* Setup notes for the site owner; kept in English. */}
+      <p lang="en">
         Create a <code className="rounded bg-sand px-1.5 py-0.5 text-ink">.env</code> file in the project root with{' '}
         <code className="rounded bg-sand px-1.5 py-0.5 text-ink">VITE_GOOGLE_API_KEY</code> and{' '}
         <code className="rounded bg-sand px-1.5 py-0.5 text-ink">VITE_DRIVE_FOLDER_ID</code>, then restart the dev server. See the README for step-by-step setup.
@@ -45,43 +49,49 @@ export function UnconfiguredState() {
 }
 
 export function EmptyState() {
+  const t = useT();
   return (
-    <StateShell icon={FolderOpen} title="No photos yet">
-      <p>The Drive folder doesn’t contain any images yet. Add some photos to the folder and refresh this page.</p>
+    <StateShell icon={FolderOpen} title={t('No photos yet')}>
+      <p>{t('The Drive folder doesn’t contain any images yet. Add some photos to the folder and refresh this page.')}</p>
     </StateShell>
   );
 }
 
 export function NoResultsState({ query, onClear }) {
+  const t = useT();
+  const [before, after] = t('Nothing matches “{query}”. Try a different part of the file name.').split('{query}');
   return (
     <StateShell
       icon={SearchX}
-      title="No matching photos"
+      title={t('No matching photos')}
       action={
         <button type="button" onClick={onClear} className="btn-ghost">
-          Clear search
+          {t('Clear search')}
         </button>
       }
     >
       <p>
-        Nothing matches “<span className="font-medium text-ink">{query}</span>”. Try a different part of the file name.
+        {before}
+        <span className="font-medium text-ink">{query}</span>
+        {after}
       </p>
     </StateShell>
   );
 }
 
 export function NoFavoritesState({ onBrowseAll }) {
+  const t = useT();
   return (
     <StateShell
       icon={Heart}
-      title="No favorites yet"
+      title={t('No favorites yet')}
       action={
         <button type="button" onClick={onBrowseAll} className="btn-ghost">
-          Browse all photos
+          {t('Browse all photos')}
         </button>
       }
     >
-      <p>Tap the heart on any photo to keep it here. Favorites are saved in this browser.</p>
+      <p>{t('Tap the heart on any photo to keep it here. Favorites are saved in this browser.')}</p>
     </StateShell>
   );
 }

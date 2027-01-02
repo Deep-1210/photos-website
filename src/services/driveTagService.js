@@ -79,3 +79,19 @@ export const setCover = (cover) => (meta) => ({ ...meta, cover });
 export const setDate = (date) => (meta) => ({ ...meta, date });
 /** A different date per photo: Map of file id → date setting (used to shift dates). */
 export const setDates = (dates) => (meta, fileId) => ({ ...meta, date: dates.has(fileId) ? dates.get(fileId) : meta.date });
+
+/**
+ * Change a file's (or folder's) whole description as text: reads the latest from Drive, applies
+ * `transform(text) → text` and writes it back when it changed. Used for the people dates kept on the main folder.
+ * @returns {Promise<{ text: string, changed: boolean }>}
+ */
+export async function updateDescriptionText(fileId, transform, token) {
+  const url = `${FILES_ENDPOINT}/${encodeURIComponent(fileId)}`;
+  const current = await driveRequest(`${url}?fields=description,capabilities(canEdit)&supportsAllDrives=true`, token);
+  if (current?.capabilities?.canEdit === false) throw new TagEditError('You don’t have edit access to the main folder in Google Drive.', 'forbidden');
+  const before = current?.description || '';
+  const after = transform(before);
+  if (after === before) return { text: before, changed: false };
+  await driveRequest(`${url}?fields=id&supportsAllDrives=true`, token, { method: 'PATCH', body: { description: after } });
+  return { text: after, changed: true };
+}

@@ -3,6 +3,7 @@ import { motion, useReducedMotion, useScroll, useSpring, useTransform } from 'fr
 import { ArrowDown, Shuffle } from 'lucide-react';
 import { formatCount, formatDate, getThumbnailSources } from '../utils/imageHelpers.js';
 import FallbackImage from './FallbackImage.jsx';
+import { useT } from '../i18n/index.jsx';
 
 const ease = [0.22, 1, 0.36, 1];
 
@@ -17,6 +18,7 @@ const COLLAGE_LAYOUT = [
 ];
 
 function CollageTile({ photo, className, delay, onOpen }) {
+  const t = useT();
   if (!photo) {
     return <div className={`skeleton rounded-3xl ${className}`} aria-hidden="true" />;
   }
@@ -29,7 +31,7 @@ function CollageTile({ photo, className, delay, onOpen }) {
       onClick={() => onOpen(photo.id)}
       data-photo-thumb={photo.id}
       className={`group relative block w-full cursor-pointer overflow-hidden rounded-3xl bg-sand shadow-soft ring-1 ring-black/5 ${className}`}
-      aria-label={`Open ${photo.title}`}
+      aria-label={t('Open {name}', { name: photo.title })}
     >
       <FallbackImage
         sources={getThumbnailSources(photo, 800)}
@@ -44,6 +46,9 @@ function CollageTile({ photo, className, delay, onOpen }) {
 }
 
 export default function Hero({ photos, status, onExplore, onSurprise, onOpenPhoto }) {
+  const t = useT();
+  // The [bracketed] words are shown in the accent colour; translations move the brackets as needed.
+  const headline = t('Every Moment [Tells] a Story').split(/\[|\]/);
   const total = photos.length;
   const isLoading = status === 'loading';
   const images = useMemo(() => photos.filter((photo) => !photo.isVideo), [photos]);
@@ -78,7 +83,7 @@ export default function Hero({ photos, status, onExplore, onSurprise, onOpenPhot
       <div className="mx-auto grid max-w-7xl items-center gap-14 px-5 sm:px-8 lg:grid-cols-[1.05fr_1fr] lg:gap-16">
         <motion.div className="max-w-xl" style={{ y: textY, opacity: textOpacity }}>
           <motion.p initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, ease }} className="eyebrow">
-            A collection of moments
+            {t('A collection of moments')}
           </motion.p>
           <motion.h1
             initial={{ opacity: 0, y: 20 }}
@@ -86,7 +91,9 @@ export default function Hero({ photos, status, onExplore, onSurprise, onOpenPhot
             transition={{ duration: 0.9, delay: 0.08, ease }}
             className="mt-5 font-display text-5xl leading-[1.02] font-semibold tracking-tight text-ink sm:text-6xl lg:text-7xl"
           >
-            Every Moment <span className="italic text-accent">Tells</span> a Story
+            {headline[0]}
+            <span className="italic text-accent">{headline[1]}</span>
+            {headline[2]}
           </motion.h1>
           <motion.p
             initial={{ opacity: 0, y: 20 }}
@@ -94,7 +101,7 @@ export default function Hero({ photos, status, onExplore, onSurprise, onOpenPhot
             transition={{ duration: 0.9, delay: 0.16, ease }}
             className="mt-6 text-lg leading-relaxed text-muted"
           >
-            Explore beautiful memories, celebrations and unforgettable moments captured through photographs.
+            {t('Explore beautiful memories, celebrations and unforgettable moments captured through photographs.')}
           </motion.p>
 
           <motion.div
@@ -104,12 +111,12 @@ export default function Hero({ photos, status, onExplore, onSurprise, onOpenPhot
             className="mt-9 flex flex-wrap items-center gap-3"
           >
             <button type="button" onClick={onExplore} className="btn-primary">
-              Explore Gallery
+              {t('Explore Gallery')}
               <ArrowDown className="h-4 w-4" />
             </button>
             <button type="button" onClick={onSurprise} disabled={!total} className="btn-ghost py-3">
               <Shuffle className="h-4 w-4" />
-              Surprise Me
+              {t('Surprise Me')}
             </button>
           </motion.div>
 
@@ -120,27 +127,27 @@ export default function Hero({ photos, status, onExplore, onSurprise, onOpenPhot
             className="mt-12 flex items-center gap-8 border-t border-line pt-8"
           >
             <div>
-              <dt className="text-xs uppercase tracking-[0.18em] text-muted">Photographs</dt>
+              <dt className="text-xs uppercase tracking-[0.18em] text-muted">{t('Photographs')}</dt>
               <dd className="mt-1 font-display text-4xl font-semibold text-ink">
                 {isLoading ? <span className="skeleton inline-block h-9 w-20 rounded-lg align-middle" /> : status === 'success' ? formatCount(images.length) : '—'}
               </dd>
             </div>
             {videoCount > 0 && (
               <div className="border-l border-line pl-8">
-                <dt className="text-xs uppercase tracking-[0.18em] text-muted">Videos</dt>
+                <dt className="text-xs uppercase tracking-[0.18em] text-muted">{t('Videos')}</dt>
                 <dd className="mt-1 font-display text-4xl font-semibold text-ink">{formatCount(videoCount)}</dd>
               </div>
             )}
             {latestDate && (
               <div className="hidden border-l border-line pl-8 sm:block">
-                <dt className="text-xs uppercase tracking-[0.18em] text-muted">Latest upload</dt>
+                <dt className="text-xs uppercase tracking-[0.18em] text-muted">{t('Latest upload')}</dt>
                 <dd className="mt-2 text-base font-medium text-ink">{formatDate(latestDate)}</dd>
               </div>
             )}
           </motion.dl>
         </motion.div>
 
-        <div className="relative" aria-label="Featured photographs">
+        <div className="relative" aria-label={t('Featured photographs')}>
           {showCollageSkeleton ? (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
               {COLLAGE_LAYOUT.map((column, colIndex) => (
@@ -163,8 +170,8 @@ export default function Hero({ photos, status, onExplore, onSurprise, onOpenPhot
           ) : (
             <div className="flex aspect-[4/3] items-center justify-center rounded-[2rem] border border-line bg-paper shadow-soft">
               <div className="text-center">
-                <p className="font-display text-3xl italic text-muted">Memories await</p>
-                <p className="mt-2 text-sm text-muted">Photos from the Drive folder will appear here.</p>
+                <p className="font-display text-3xl italic text-muted">{t('Memories await')}</p>
+                <p className="mt-2 text-sm text-muted">{t('Photos from the Drive folder will appear here.')}</p>
               </div>
             </div>
           )}

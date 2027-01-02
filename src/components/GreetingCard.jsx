@@ -43,13 +43,13 @@ function Swatch({ template, image, fontsReady }) {
 }
 
 /** Make a greeting card from one photo: a design, a headline, a message and who it's from. */
-export default function GreetingCard({ photos: allPhotos, onClose, onToast }) {
+export default function GreetingCard({ photos: allPhotos, initialTemplate = 'birthday', initialHeadline = null, onClose, onToast }) {
   const photos = useMemo(() => allPhotos.filter((photo) => !photo.isVideo), [allPhotos]);
   const [photoId, setPhotoId] = useState(() => photos[0]?.id);
   const photo = photos.find((item) => item.id === photoId) || photos[0] || null;
-  const [templateKey, setTemplateKey] = useState('birthday');
+  const [templateKey, setTemplateKey] = useState(() => (CARD_TEMPLATES.some((t) => t.key === initialTemplate) ? initialTemplate : 'birthday'));
   const [shapeKey, setShapeKey] = useState('portrait');
-  const [customHeadline, setCustomHeadline] = useState(null); // null = use the design's headline
+  const [customHeadline, setCustomHeadline] = useState(initialHeadline); // null = use the design's headline
   const [message, setMessage] = useState('');
   const [from, setFrom] = useState('');
   const [zoom, setZoom] = useState(1);

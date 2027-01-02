@@ -9,6 +9,7 @@ import HeartBurst from './HeartBurst.jsx';
 import { lockScroll } from '../utils/scrollLock.js';
 import { formatCount, formatDate, getDownloadUrl, getDriveViewUrl, getFullImageUrl, preloadImage } from '../utils/imageHelpers.js';
 import { getPhotoShareUrl, sharePhotoLink } from '../utils/shareHelpers.js';
+import { useT } from '../i18n/index.jsx';
 
 const slideVariants = {
   enter: (direction) => ({ opacity: 0, x: direction * 60 }),
@@ -23,6 +24,7 @@ const SHARE_MESSAGES = {
 };
 
 export default function Lightbox({ photos, index, onClose, onNavigate, onStartSlideshow, favoriteIds, onToggleFavorite, onToast, onShowQr, canSlideshow, onOpenPerson, editor, stageHidden = false }) {
+  const t = useT();
   const [direction, setDirection] = useState(0);
   const [burstKey, setBurstKey] = useState(0);
   const [infoOpen, setInfoOpen] = useState(() => typeof window !== 'undefined' && window.innerWidth >= 1280);
@@ -63,15 +65,15 @@ export default function Lightbox({ photos, index, onClose, onNavigate, onStartSl
   const toggleFavorite = useCallback(() => {
     if (!photo) return;
     if (!isFavorite) setBurstKey(Date.now());
-    onToast(isFavorite ? 'Removed from favorites' : 'Added to favorites');
+    onToast(isFavorite ? t('Removed from favorites') : t('Added to favorites'));
     onToggleFavorite(photo.id);
-  }, [photo, isFavorite, onToggleFavorite, onToast]);
+  }, [photo, isFavorite, onToggleFavorite, onToast, t]);
 
   const share = useCallback(async () => {
     if (!photo) return;
     const result = await sharePhotoLink(photo);
-    if (SHARE_MESSAGES[result]) onToast(SHARE_MESSAGES[result]);
-  }, [photo, onToast]);
+    if (SHARE_MESSAGES[result]) onToast(t(SHARE_MESSAGES[result]));
+  }, [photo, onToast, t]);
 
   useEffect(() => {
     const handleKey = (event) => {
@@ -132,7 +134,7 @@ export default function Lightbox({ photos, index, onClose, onNavigate, onStartSl
     <motion.div
       role="dialog"
       aria-modal="true"
-      aria-label={`Photo viewer: ${photo.name}`}
+      aria-label={t('Photo viewer: {name}', { name: photo.name })}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
@@ -145,7 +147,7 @@ export default function Lightbox({ photos, index, onClose, onNavigate, onStartSl
             {photo.name}
           </p>
           <p className="mt-0.5 flex items-center gap-3 text-xs text-white/55">
-            {photo.hidden && <span className="rounded-full bg-amber-300/15 px-2 py-0.5 font-medium text-amber-200">Hidden</span>}
+            {photo.hidden && <span className="rounded-full bg-amber-300/15 px-2 py-0.5 font-medium text-amber-200">{t('Hidden')}</span>}
             <span>
               {formatCount(index + 1)} / {formatCount(total)}
             </span>
@@ -163,35 +165,35 @@ export default function Lightbox({ photos, index, onClose, onNavigate, onStartSl
             type="button"
             onClick={toggleFavorite}
             className={`icon-btn-dark relative ${isFavorite ? 'text-rose-400 hover:text-rose-300' : ''}`}
-            aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+            aria-label={isFavorite ? t('Remove from favorites') : t('Add to favorites')}
             aria-pressed={isFavorite}
-            title={isFavorite ? 'Remove from favorites (F)' : 'Add to favorites (F)'}
+            title={isFavorite ? t('Remove from favorites (F)') : t('Add to favorites (F)')}
           >
             <motion.span key={String(isFavorite)} initial={{ scale: 0.6 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 500, damping: 15 }}>
               <Heart className="h-4.5 w-4.5" fill={isFavorite ? 'currentColor' : 'none'} />
             </motion.span>
             <HeartBurst burstKey={burstKey} radius={20} />
           </button>
-          <button type="button" onClick={share} className="icon-btn-dark" aria-label="Copy link to this photo" title="Copy link">
+          <button type="button" onClick={share} className="icon-btn-dark" aria-label={t('Copy link to this photo')} title={t('Copy link')}>
             <Link className="h-4.5 w-4.5" />
           </button>
           <button
             type="button"
-            onClick={() => onShowQr({ url: getPhotoShareUrl(photo), title: photo.title, subtitle: 'Opens this photo' })}
+            onClick={() => onShowQr({ url: getPhotoShareUrl(photo), title: photo.title, subtitle: t('Opens this photo') })}
             className="icon-btn-dark hidden sm:inline-flex"
-            aria-label="Show QR code for this photo"
-            title="QR code"
+            aria-label={t('Show QR code for this photo')}
+            title={t('QR code')}
           >
             <QrCode className="h-4.5 w-4.5" />
           </button>
           {!isVideo && <span className="mx-1 hidden h-5 w-px bg-white/15 md:block" />}
           {!isVideo && (
-          <button type="button" onClick={() => zoomRef.current?.zoomOut()} disabled={!zoomed} className="icon-btn-dark hidden disabled:opacity-35 md:inline-flex" aria-label="Zoom out" title="Zoom out (−)">
+          <button type="button" onClick={() => zoomRef.current?.zoomOut()} disabled={!zoomed} className="icon-btn-dark hidden disabled:opacity-35 md:inline-flex" aria-label={t('Zoom out')} title={t('Zoom out (−)')}>
             <ZoomOut className="h-4.5 w-4.5" />
           </button>
           )}
           {!isVideo && (
-          <button type="button" onClick={() => zoomRef.current?.zoomIn()} className="icon-btn-dark hidden md:inline-flex" aria-label="Zoom in" title="Zoom in (+)">
+          <button type="button" onClick={() => zoomRef.current?.zoomIn()} className="icon-btn-dark hidden md:inline-flex" aria-label={t('Zoom in')} title={t('Zoom in (+)')}>
             <ZoomIn className="h-4.5 w-4.5" />
           </button>
           )}
@@ -200,18 +202,18 @@ export default function Lightbox({ photos, index, onClose, onNavigate, onStartSl
             type="button"
             onClick={() => setInfoOpen((open) => !open)}
             className={`icon-btn-dark ${infoOpen ? 'bg-white/15 text-white' : ''}`}
-            aria-label="Photo details"
+            aria-label={t('Photo details')}
             aria-pressed={infoOpen}
-            title="Details (I)"
+            title={t('Details (I)')}
           >
             <Info className="h-4.5 w-4.5" />
           </button>
           {canSlideshow && (
-            <button type="button" onClick={() => onStartSlideshow(photo.id)} className="icon-btn-dark hidden sm:inline-flex" aria-label="Start slideshow" title="Slideshow">
+            <button type="button" onClick={() => onStartSlideshow(photo.id)} className="icon-btn-dark hidden sm:inline-flex" aria-label={t('Start slideshow')} title={t('Slideshow')}>
               <Play className="h-4.5 w-4.5" />
             </button>
           )}
-          <a href={getDownloadUrl(photo)} target="_blank" rel="noopener noreferrer" className="icon-btn-dark" aria-label="Download image" title="Download">
+          <a href={getDownloadUrl(photo)} target="_blank" rel="noopener noreferrer" className="icon-btn-dark" aria-label={t('Download image')} title={t('Download')}>
             <Download className="h-4.5 w-4.5" />
           </a>
           <a
@@ -219,12 +221,12 @@ export default function Lightbox({ photos, index, onClose, onNavigate, onStartSl
             target="_blank"
             rel="noopener noreferrer"
             className="icon-btn-dark hidden sm:inline-flex"
-            aria-label="Open in Google Drive"
-            title="Open in Google Drive"
+            aria-label={t('Open in Google Drive')}
+            title={t('Open in Google Drive')}
           >
             <ExternalLink className="h-4.5 w-4.5" />
           </a>
-          <button type="button" onClick={handleClose} className="icon-btn-dark ml-1 bg-white/10" aria-label="Close viewer" title="Close (Esc)">
+          <button type="button" onClick={handleClose} className="icon-btn-dark ml-1 bg-white/10" aria-label={t('Close viewer')} title={t('Close (Esc)')}>
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -260,7 +262,7 @@ export default function Lightbox({ photos, index, onClose, onNavigate, onStartSl
                 type="button"
                 onClick={() => go(-1)}
                 className="absolute left-3 top-1/2 hidden h-12 w-12 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white/10 text-white backdrop-blur transition-colors hover:bg-white/20 sm:flex"
-                aria-label="Previous photo"
+                aria-label={t('Previous photo')}
               >
                 <ChevronLeft className="h-6 w-6" />
               </button>
@@ -268,7 +270,7 @@ export default function Lightbox({ photos, index, onClose, onNavigate, onStartSl
                 type="button"
                 onClick={() => go(1)}
                 className="absolute right-3 top-1/2 hidden h-12 w-12 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white/10 text-white backdrop-blur transition-colors hover:bg-white/20 sm:flex"
-                aria-label="Next photo"
+                aria-label={t('Next photo')}
               >
                 <ChevronRight className="h-6 w-6" />
               </button>
@@ -296,7 +298,7 @@ export default function Lightbox({ photos, index, onClose, onNavigate, onStartSl
               onClick={() => zoomRef.current?.reset()}
               className="absolute bottom-4 left-1/2 -translate-x-1/2 cursor-pointer rounded-full bg-black/60 px-4 py-2 text-xs font-medium text-white backdrop-blur transition-colors hover:bg-black/80"
             >
-              Reset zoom
+              {t('Reset zoom')}
             </button>
           )}
         </div>

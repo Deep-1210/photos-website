@@ -1,5 +1,7 @@
 import { personKey } from './peopleHelpers.js';
 import { dateFromSetting, parseDescription } from './descriptionHelpers.js';
+import { translate } from '../i18n/core.js';
+import { dateFormatter } from '../i18n/format.js';
 
 export const PLACEHOLDER_IMAGE = `${import.meta.env.BASE_URL}placeholder.svg`;
 
@@ -197,8 +199,6 @@ export function formatDuration(ms) {
   return hours ? `${hours}:${String(minutes).padStart(2, '0')}:${seconds}` : `${minutes}:${seconds}`;
 }
 
-const monthFormatter = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });
-
 /** Grouping keys for browsing by date. */
 export function getYearKey(photo) {
   return photo.displayDate ? String(photo.displayDate.getFullYear()) : 'undated';
@@ -210,7 +210,8 @@ export function getMonthKey(photo) {
 }
 
 export function getMonthLabel(photo) {
-  return photo.displayDate ? monthFormatter.format(photo.displayDate) : 'Undated';
+  // Follows the site language (hi-IN / gu-IN); English keeps the browser's locale.
+  return photo.displayDate ? dateFormatter({ month: 'long', year: 'numeric' }).format(photo.displayDate) : translate('Undated');
 }
 
 /** "12 photos", "1 video", "12 photos · 3 videos" */
@@ -245,13 +246,14 @@ export function getVideoEmbedUrl(photo) {
   return `https://drive.google.com/file/d/${encodeURIComponent(photo.id)}/preview`;
 }
 
-const longDateFormatter = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
-const shortDateFormatter = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+const LONG_DATE = { day: 'numeric', month: 'long', year: 'numeric' };
+const SHORT_DATE = { day: 'numeric', month: 'short', year: 'numeric' };
 const numberFormatter = new Intl.NumberFormat();
 
 export function formatDate(date, { short = false } = {}) {
   if (!date) return '';
-  return (short ? shortDateFormatter : longDateFormatter).format(date);
+  // Follows the site language (hi-IN / gu-IN); English keeps the browser's locale.
+  return dateFormatter(short ? SHORT_DATE : LONG_DATE).format(date);
 }
 
 export function formatCount(value) {

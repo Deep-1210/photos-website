@@ -3,9 +3,11 @@ import { motion } from 'framer-motion';
 import { Check, Copy, Download, X } from 'lucide-react';
 import QRCode from 'qrcode';
 import { copyText } from '../utils/shareHelpers.js';
+import { useT } from '../i18n/index.jsx';
 
 /** Modal with a scannable QR code for a link, plus copy and download actions. */
 export default function QrDialog({ url, title, subtitle, onClose }) {
+  const t = useT();
   const [dataUrl, setDataUrl] = useState('');
   const [copied, setCopied] = useState(false);
 
@@ -47,7 +49,7 @@ export default function QrDialog({ url, title, subtitle, onClose }) {
       onClick={(event) => event.target === event.currentTarget && onClose()}
       role="dialog"
       aria-modal="true"
-      aria-label={`QR code for ${title}`}
+      aria-label={t('QR code for {title}', { title })}
     >
       <motion.div
         initial={{ opacity: 0, y: 20, scale: 0.97 }}
@@ -56,15 +58,15 @@ export default function QrDialog({ url, title, subtitle, onClose }) {
         transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
         className="relative w-full max-w-sm rounded-[2rem] border border-line bg-paper p-7 text-center text-ink shadow-lift"
       >
-        <button type="button" onClick={onClose} className="absolute right-4 top-4 flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-muted transition-colors hover:bg-sand hover:text-ink" aria-label="Close">
+        <button type="button" onClick={onClose} className="absolute right-4 top-4 flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-muted transition-colors hover:bg-sand hover:text-ink" aria-label={t('Close')}>
           <X className="h-4.5 w-4.5" />
         </button>
-        <p className="eyebrow">Scan to open</p>
+        <p className="eyebrow">{t('Scan to open')}</p>
         <h2 className="mt-2 truncate px-6 font-display text-3xl font-semibold">{title}</h2>
-        {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
+        {subtitle && <p className="mt-1 text-sm text-muted">{typeof subtitle === 'string' ? t(subtitle) : subtitle}</p>}
 
         <div className="mx-auto mt-6 aspect-square w-full max-w-64 overflow-hidden rounded-2xl bg-white p-2 ring-1 ring-black/5">
-          {dataUrl ? <img src={dataUrl} alt={`QR code linking to ${url}`} className="h-full w-full" /> : <div className="skeleton h-full w-full rounded-xl" />}
+          {dataUrl ? <img src={dataUrl} alt={t('QR code linking to {url}', { url })} className="h-full w-full" /> : <div className="skeleton h-full w-full rounded-xl" />}
         </div>
 
         <p className="mt-5 truncate rounded-full bg-sand px-4 py-2 text-xs text-muted" title={url}>
@@ -78,11 +80,11 @@ export default function QrDialog({ url, title, subtitle, onClose }) {
             className="btn-ghost w-full"
           >
             {copied ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
-            {copied ? 'Copied' : 'Copy link'}
+            {copied ? t('Copied') : t('Copy link')}
           </button>
           <a href={dataUrl || undefined} download={fileName} aria-disabled={!dataUrl} className={`btn-primary w-full py-2.5 ${dataUrl ? '' : 'pointer-events-none opacity-50'}`}>
             <Download className="h-4 w-4" />
-            Download
+            {t('Download')}
           </a>
         </div>
       </motion.div>

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig } from 'framer-motion';
-import { BookOpen, Route, Tv } from 'lucide-react';
+import { BookOpen, CalendarDays, CircleHelp, LayoutGrid, Puzzle, Route, Tv } from 'lucide-react';
 import Navbar from './components/Navbar.jsx';
 import Hero from './components/Hero.jsx';
 import RecentPhotos from './components/RecentPhotos.jsx';
@@ -27,7 +27,10 @@ import useSmartSearch from './hooks/useSmartSearch.js';
 import { saveCopyToDrive } from './uploads/saveCopy.js';
 import { composeDescription } from './utils/descriptionHelpers.js';
 import { buildStops } from './utils/tripStops.js';
-import { addNames, removeKey, renameKey, rotateBy, setCaption, setCover, setFeatured, setHidden, updateFileMeta } from './services/driveTagService.js';
+import { addNames, removeKey, renameKey, rotateBy, setCaption, setCover, setFeatured, setHidden, updateDescriptionText, updateFileMeta } from './services/driveTagService.js';
+import { cacheFolderText, fetchFolderText, readCachedFolderText } from './services/peopleDatesService.js';
+import CelebrationBanner from './components/CelebrationBanner.jsx';
+import { calendarEvents, formatDayMonth, parsePeopleDates, upcomingCelebrations, withPersonDates } from './utils/peopleDates.js';
 import { getDriveConfig, getUploadFolder } from './services/googleDriveService.js';
 import { getClientId } from './services/driveAuth.js';
 import GuestUploadCta from './components/GuestUploadCta.jsx';
@@ -57,6 +60,13 @@ const ThenAndNow = lazy(() => import('./components/ThenAndNow.jsx'));
 const EventWall = lazy(() => import('./components/EventWall.jsx'));
 const PhotoEditor = lazy(() => import('./components/PhotoEditor.jsx'));
 const TripReplay = lazy(() => import('./components/TripReplay.jsx'));
+const PeopleQuiz = lazy(() => import('./components/PeopleQuiz.jsx'));
+const PhotoPuzzle = lazy(() => import('./components/PhotoPuzzle.jsx'));
+const PhotoCalendar = lazy(() => import('./components/PhotoCalendar.jsx'));
+const PhotoPoster = lazy(() => import('./components/PhotoPoster.jsx'));
+const PersonStory = lazy(() => import('./components/PersonStory.jsx'));
+const PeopleDatesDialog = lazy(() => import('./components/PeopleDatesDialog.jsx'));
+const ShortcutsHelp = lazy(() => import('./components/ShortcutsHelp.jsx'));
 
 const RECENT_COUNT = 12;
 const TOAST_MS = 2600;
@@ -98,7 +108,10 @@ export default function App() {
   const [collage, setCollage] = useState(null); // { photos, title }
   const [yearStory, setYearStory] = useState(null); // a year number
   const [editorTool, setEditorTool] = useState(null); // 'cleanup' | 'faces'
-  const [creative, setCreative] = useState(null); // { kind: 'book' | 'card' | 'compare' | 'wall' | 'trip' | 'edit', photos, title, photo }
+  const [creative, setCreative] = useState(null); // { kind: 'book' | 'card' | 'compare' | 'wall' | 'trip' | 'edit' | 'quiz' | 'puzzle' | 'calendar' | 'poster' | 'story', photos, title, photo, person }
+  const [folderText, setFolderText] = useState(readCachedFolderText); // the main folder's description: birthdays and work anniversaries
+  const [datesFor, setDatesFor] = useState(null); // person whose dates are being edited
+  const [showShortcuts, setShowShortcuts] = useState(false);
   const [bulk, setBulk] = useState(null); // editor dialog for many photos: { kind: 'caption' | 'date', photos }
   const [qr, setQr] = useState(null); // { url, title, subtitle }
   const [toast, setToast] = useState(null);
@@ -162,6 +175,24 @@ export default function App() {
   }, [uploadFolder, showToast, retry]);
   const placePhotos = useMemo(() => photos.filter((photo) => photo.location), [photos]);
   const people = useMemo(() => buildPeople(photos), [photos]);
+  const personNames = useMemo(() => new Map(people.map((person) => [person.id, person.name])), [people]);
+  const peopleDates = useMemo(() => parsePeopleDates(folderText), [folderText]);
+  /** A person's photos, best first: favourites, then featured, then newest. */
+  const photosOfPerson = useCallback(
+    (id) =>
+      photos
+        .filter((photo) => !photo.isVideo && photo.peopleKeys?.includes(id))
+        .sort((a, b) => Number(favoriteIds.has(b.id)) - Number(favoriteIds.has(a.id)) || Number(!!b.featured) - Number(!!a.featured) || (b.displayDate?.getTime() || 0) - (a.displayDate?.getTime() || 0)),
+    [photos, favoriteIds],
+  );
+  const celebrations = useMemo(
+    () =>
+      upcomingCelebrations(peopleDates, { days: 7, names: personNames }).map((item) => {
+        const list = photosOfPerson(item.personId);
+        return { ...item, photos: list.slice(0, 3), photoCount: list.length };
+      }),
+    [peopleDates, personNames, photosOfPerson],
+  );
   const collection = useMemo(() => {
     if (!collectionRef) return null;
     const source = collectionRef.kind === 'album' ? albums : people;
@@ -646,10 +677,14 @@ export default function App() {
   const galleryMore = useMemo(
     () => [
       { key: 'book', label: 'Photo book (PDF)', icon: BookOpen, onClick: () => setCreative({ kind: 'book', photos: gallerySlideshowPhotos, title: galleryTitle }), disabled: !gallerySlideshowPhotos.length },
+      { key: 'calendar', label: 'Photo calendar', icon: CalendarDays, onClick: () => setCreative({ kind: 'calendar', photos: gallerySlideshowPhotos, title: galleryTitle }), disabled: !gallerySlideshowPhotos.length },
+      { key: 'poster', label: 'Poster', icon: LayoutGrid, onClick: () => setCreative({ kind: 'poster', photos: gallerySlideshowPhotos, title: galleryTitle }), disabled: !gallerySlideshowPhotos.length, hint: 'One big print packed with photos' },
       { key: 'wall', label: 'Live event wall', icon: Tv, onClick: () => setCreative({ kind: 'wall', title: galleryTitle, albumId: collection?.kind === 'album' ? collection.id : null }), hint: 'Full-screen show for a TV or projector; new photos appear by themselves' },
       galleryHasTrip && { key: 'trip', label: 'Trip replay', icon: Route, onClick: () => setCreative({ kind: 'trip', photos: galleryPhotos, title: galleryTitle }) },
+      { key: 'quiz', label: 'Who’s in this photo? quiz', icon: CircleHelp, onClick: () => setCreative({ kind: 'quiz' }), disabled: people.length < 2, hint: people.length < 2 ? 'Needs photos tagged with at least 2 people' : 'Guess who’s in the photo', divider: true },
+      { key: 'puzzle', label: 'Photo puzzle', icon: Puzzle, onClick: () => setCreative({ kind: 'puzzle', photos: gallerySlideshowPhotos }), disabled: !gallerySlideshowPhotos.length },
     ].filter(Boolean),
-    [gallerySlideshowPhotos, galleryPhotos, galleryTitle, galleryHasTrip, collection],
+    [gallerySlideshowPhotos, galleryPhotos, galleryTitle, galleryHasTrip, collection, people.length],
   );
   // The wall follows the live library, so new guest uploads show up while it runs (newest first).
   const wallPhotos = useMemo(() => {
@@ -658,6 +693,95 @@ export default function App() {
     return [...list].sort((a, b) => (b.createdAt?.getTime() || 0) - (a.createdAt?.getTime() || 0));
   }, [creative, photos]);
   const closeCreative = useCallback(() => setCreative(null), []);
+
+  // ---- Birthdays and work anniversaries (kept in the main folder's description) -------------
+  useEffect(() => {
+    if (status !== 'success') return undefined;
+    const controller = new AbortController();
+    fetchFolderText(controller.signal).then(setFolderText, () => {}); // no dates is fine
+    return () => controller.abort();
+  }, [status]);
+
+  const savePersonDates = useCallback(
+    async (person, dates) => {
+      let token;
+      try {
+        token = await auth.getToken();
+      } catch (err) {
+        showToast(err.message || 'Sign-in failed');
+        return false;
+      }
+      try {
+        const { text } = await updateDescriptionText(getDriveConfig().folderId, (current) => withPersonDates(current, person.name, dates), token);
+        setFolderText(text);
+        cacheFolderText(text);
+        showToast(`Saved ${person.name}’s dates`);
+        return true;
+      } catch (err) {
+        showToast(err.message || 'Could not save the dates');
+        if (err.code === 'expired' || err.code === 'scope') auth.signOut();
+        return false;
+      }
+    },
+    [auth, showToast],
+  );
+
+  const firstName = (name) => name.split(/\s+/)[0];
+  const fitHeadline = (text, fallback) => (text.length <= 32 ? text : fallback);
+  const makeCelebrationCard = useCallback(
+    (item) => {
+      const own = photosOfPerson(item.personId);
+      const list = own.length ? own : onlyImages(photos);
+      if (!list.length) return;
+      const birthday = item.kind === 'birthday';
+      setCreative({
+        kind: 'card',
+        photos: list.slice(0, 40),
+        template: birthday ? 'birthday' : 'thankyou',
+        headline: birthday
+          ? fitHeadline(`Happy Birthday, ${firstName(item.name)}!`, 'Happy Birthday!')
+          : fitHeadline(item.years ? `Happy ${item.years} ${item.years === 1 ? 'Year' : 'Years'}, ${firstName(item.name)}!` : `Happy Anniversary, ${firstName(item.name)}!`, 'Happy Work Anniversary'),
+      });
+    },
+    [photosOfPerson, photos],
+  );
+  const openPersonStory = useCallback(
+    (personId) => {
+      const name = personNames.get(personId);
+      if (!name) return;
+      setCreative({ kind: 'story', person: { id: personId, name }, photos: photos.filter((photo) => photo.peopleKeys?.includes(personId)) });
+    },
+    [personNames, photos],
+  );
+  const personHeader = useMemo(() => {
+    if (collection?.kind !== 'person') return null;
+    const dates = peopleDates.get(collection.id);
+    return {
+      birthday: dates?.birthday ? formatDayMonth(dates.birthday, { year: false }) : '',
+      anniversary: dates?.anniversary ? formatDayMonth(dates.anniversary) : '',
+      onStory: () => openPersonStory(collection.id),
+      onEditDates: canEdit ? () => setDatesFor({ id: collection.id, name: collection.name }) : null,
+    };
+  }, [collection, peopleDates, openPersonStory, canEdit]);
+
+  // "?" lists the keyboard shortcuts, "/" jumps to search (when nothing else is open and no one is typing).
+  useEffect(() => {
+    const handleKey = (event) => {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target;
+      if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+      if (document.querySelector('[role=dialog][aria-modal=true]')) return;
+      if (event.key === '?') {
+        event.preventDefault();
+        setShowShortcuts(true);
+      } else if (event.key === '/') {
+        event.preventDefault();
+        focusSearch();
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [focusSearch]);
 
   const dialogConfig = (() => {
     if (!dialog) return null;
@@ -772,6 +896,7 @@ export default function App() {
       />
       <main>
         <Hero photos={photos} status={status} onExplore={scrollToGallery} onSurprise={surpriseMe} onOpenPhoto={openById} />
+        <CelebrationBanner items={celebrations} onOpenPerson={openPerson} onMakeCard={makeCelebrationCard} onStory={(item) => openPersonStory(item.personId)} />
         <RecentPhotos photos={recentPhotos} status={status} onOpen={openById} />
         <OnThisDay memories={onThisDay} onOpen={openPhotoList} />
         <YearsStrip years={years} onOpenYear={setYearStory} />
@@ -822,10 +947,11 @@ export default function App() {
           smartSearch={smartSearch}
           smartMatched={smartMatched}
           moreActions={galleryMore}
+          personHeader={personHeader}
         />
         <About photos={photos} />
       </main>
-      <Footer onShareSite={shareSite} canInstall={canInstall} onInstall={installApp} editor={editor} />
+      <Footer onShareSite={shareSite} canInstall={canInstall} onInstall={installApp} editor={editor} onShowShortcuts={() => setShowShortcuts(true)} />
 
       <Suspense fallback={null}>
         <AnimatePresence>
@@ -893,7 +1019,41 @@ export default function App() {
       <Suspense fallback={null}>
         <AnimatePresence>
           {creative?.kind === 'book' && <PhotoBook key="book" photos={creative.photos} title={creative.title} onClose={closeCreative} onToast={showToast} />}
-          {creative?.kind === 'card' && <GreetingCard key="card" photos={creative.photos} onClose={closeCreative} onToast={showToast} />}
+          {creative?.kind === 'card' && <GreetingCard key="card" photos={creative.photos} initialTemplate={creative.template} initialHeadline={creative.headline ?? null} onClose={closeCreative} onToast={showToast} />}
+          {creative?.kind === 'calendar' && <PhotoCalendar key="calendar" photos={creative.photos} title={creative.title} events={calendarEvents(peopleDates, personNames)} onClose={closeCreative} onToast={showToast} />}
+          {creative?.kind === 'poster' && <PhotoPoster key="poster" photos={creative.photos} title={creative.title} onClose={closeCreative} onToast={showToast} />}
+          {creative?.kind === 'puzzle' && <PhotoPuzzle key="puzzle" photos={creative.photos} initialPhoto={creative.photo} onClose={closeCreative} onToast={showToast} />}
+          {creative?.kind === 'quiz' && (
+            <PeopleQuiz
+              key="quiz"
+              photos={photos}
+              people={people}
+              onClose={closeCreative}
+              onToast={showToast}
+              onOpenPhoto={(photo) => {
+                setCreative(null);
+                openById(photo.id);
+              }}
+            />
+          )}
+          {creative?.kind === 'story' && (
+            <PersonStory
+              key="story"
+              person={creative.person}
+              photos={creative.photos}
+              favoriteIds={favoriteIds}
+              birthday={peopleDates.get(creative.person.id)?.birthday}
+              onClose={closeCreative}
+              onOpenPhoto={(photo) => {
+                setCreative(null);
+                openById(photo.id);
+              }}
+              onMakeVideo={(list, title) => {
+                setCreative(null);
+                startVideo(list, title || creative.person.name);
+              }}
+            />
+          )}
           {creative?.kind === 'compare' && <ThenAndNow key="compare" photos={creative.photos} onClose={closeCreative} onToast={showToast} />}
           {creative?.kind === 'wall' && (
             <EventWall
@@ -931,6 +1091,10 @@ export default function App() {
       </Suspense>
       <Suspense fallback={null}>
         <AnimatePresence>
+          {datesFor && auth.isSignedIn && (
+            <PeopleDatesDialog key="dates" person={datesFor} dates={peopleDates.get(datesFor.id)} onSave={(dates) => savePersonDates(datesFor, dates)} onClose={() => setDatesFor(null)} />
+          )}
+          {showShortcuts && <ShortcutsHelp key="shortcuts" onClose={() => setShowShortcuts(false)} />}
           {bulk && auth.isSignedIn && (
             <BulkEditDialog
               key="bulk"
@@ -987,6 +1151,9 @@ export default function App() {
             onMakeBook={() => setCreative({ kind: 'book', photos: onlyImages(selectedPhotos), title: galleryTitle })}
             onMakeCard={() => setCreative({ kind: 'card', photos: onlyImages(selectedPhotos) })}
             onCompare={() => setCreative({ kind: 'compare', photos: onlyImages(selectedPhotos) })}
+            onMakeCalendar={() => setCreative({ kind: 'calendar', photos: onlyImages(selectedPhotos), title: galleryTitle })}
+            onMakePoster={() => setCreative({ kind: 'poster', photos: onlyImages(selectedPhotos), title: galleryTitle })}
+            onPuzzle={() => setCreative({ kind: 'puzzle', photos: onlyImages(selectedPhotos), photo: onlyImages(selectedPhotos)[0] })}
             onBulkCaption={() => setBulk({ kind: 'caption', photos: selectedPhotos })}
             onBulkDate={() => setBulk({ kind: 'date', photos: selectedPhotos })}
           />

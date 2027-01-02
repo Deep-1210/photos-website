@@ -3,8 +3,10 @@ import { Check, Heart, Play } from 'lucide-react';
 import { formatDate, formatDuration, getThumbnailSources } from '../utils/imageHelpers.js';
 import FallbackImage from './FallbackImage.jsx';
 import HeartBurst from './HeartBurst.jsx';
+import { useT } from '../i18n/index.jsx';
 
 function PhotoCard({ photo, index, onOpen, priority = false, isFavorite = false, onToggleFavorite, selectMode = false, selected = false, onToggleSelect }) {
+  const t = useT();
   const sources = useMemo(() => getThumbnailSources(photo, 640), [photo]);
   const [naturalRatio, setNaturalRatio] = useState(null);
   const [burstKey, setBurstKey] = useState(0);
@@ -23,7 +25,7 @@ function PhotoCard({ photo, index, onOpen, priority = false, isFavorite = false,
         type="button"
         onClick={() => (selectMode ? onToggleSelect(photo.id) : onOpen(index))}
         className={`absolute inset-0 block h-full w-full ${selectMode ? 'cursor-pointer' : 'cursor-zoom-in'}`}
-        aria-label={selectMode ? `${selected ? 'Deselect' : 'Select'} ${photo.name}` : `Open ${photo.name}`}
+        aria-label={selectMode ? t(selected ? 'Deselect {name}' : 'Select {name}', { name: photo.name }) : t('Open {name}', { name: photo.name })}
         aria-pressed={selectMode ? selected : undefined}
       >
         {!ratio && <span className="skeleton absolute inset-0" aria-hidden="true" />}
@@ -47,7 +49,7 @@ function PhotoCard({ photo, index, onOpen, priority = false, isFavorite = false,
         {photo.isVideo && (
           <span className="pointer-events-none absolute left-2.5 top-2.5 flex items-center gap-1 rounded-full bg-black/55 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-md">
             <Play className="h-3 w-3" fill="currentColor" />
-            {formatDuration(photo.duration) || 'Video'}
+            {formatDuration(photo.duration) || t('Video')}
           </span>
         )}
       </button>
@@ -71,8 +73,8 @@ function PhotoCard({ photo, index, onOpen, priority = false, isFavorite = false,
             onToggleFavorite(photo.id);
           }}
           aria-pressed={isFavorite}
-          aria-label={isFavorite ? `Remove ${photo.name} from favorites` : `Add ${photo.name} to favorites`}
-          title={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+          aria-label={t(isFavorite ? 'Remove {name} from favorites' : 'Add {name} to favorites', { name: photo.name })}
+          title={isFavorite ? t('Remove from favorites') : t('Add to favorites')}
           className={`absolute right-2.5 top-2.5 flex h-9 w-9 cursor-pointer items-center justify-center rounded-full backdrop-blur-md transition-all duration-300 hover:scale-110 active:scale-90 focus-visible:opacity-100 ${
             isFavorite
               ? 'bg-white/90 text-rose-500 opacity-100 shadow-soft'

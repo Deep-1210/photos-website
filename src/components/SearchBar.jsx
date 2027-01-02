@@ -1,7 +1,9 @@
 import { forwardRef, useEffect } from 'react';
 import { Search, X } from 'lucide-react';
+import { useT } from '../i18n/index.jsx';
 
-const SearchBar = forwardRef(function SearchBar({ value, onChange, resultCount, placeholder = 'Search by file name…' }, ref) {
+const SearchBar = forwardRef(function SearchBar({ value, onChange, resultCount, placeholder }, ref) {
+  const t = useT();
   // Press "/" anywhere to jump to search.
   useEffect(() => {
     const handleKey = (event) => {
@@ -30,8 +32,8 @@ const SearchBar = forwardRef(function SearchBar({ value, onChange, resultCount, 
             onChange('');
           }
         }}
-        placeholder={placeholder}
-        aria-label="Search photos by file name"
+        placeholder={placeholder ?? t('Search by file name…')}
+        aria-label={t('Search photos by file name')}
         className="h-12 w-full rounded-full border border-line bg-paper pl-11 pr-20 text-sm text-ink shadow-soft outline-none transition-all duration-300 placeholder:text-muted focus:border-muted/50 focus:shadow-lift [&::-webkit-search-cancel-button]:hidden"
       />
       <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1">
@@ -47,7 +49,7 @@ const SearchBar = forwardRef(function SearchBar({ value, onChange, resultCount, 
                 ref?.current?.focus();
               }}
               className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-muted transition-colors hover:bg-sand hover:text-ink"
-              aria-label="Clear search"
+              aria-label={t('Clear search')}
             >
               <X className="h-4 w-4" />
             </button>

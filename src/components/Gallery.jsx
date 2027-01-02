@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowLeft, ArrowUpDown, Clapperboard, Download, EyeOff, Heart, Images, LoaderCircle, Pencil, Play, QrCode, Shuffle, SquareCheckBig, Trash2 } from 'lucide-react';
+import { ArrowLeft, ArrowUpDown, BookHeart, BriefcaseBusiness, Cake, CalendarPlus, Clapperboard, Download, EyeOff, Heart, Images, LoaderCircle, Pencil, Play, QrCode, Shuffle, SquareCheckBig, Trash2 } from 'lucide-react';
 import PhotoCard from './PhotoCard.jsx';
 import DateScrubber from './DateScrubber.jsx';
 import SearchBar from './SearchBar.jsx';
@@ -9,8 +9,9 @@ import MoreMenu from './MoreMenu.jsx';
 import LoadingSkeleton from './LoadingSkeleton.jsx';
 import { EmptyState, ErrorState, NoFavoritesState, NoResultsState, UnconfiguredState } from './StatusStates.jsx';
 import useInfiniteScroll from '../hooks/useInfiniteScroll.js';
-import { formatCount, formatMediaCount, getMonthKey, getMonthLabel, getYearKey } from '../utils/imageHelpers.js';
-import { formatDateRange } from '../utils/albumHelpers.js';
+import { formatCount, getMonthKey, getMonthLabel, getYearKey } from '../utils/imageHelpers.js';
+import { formatDateRange, formatMediaCount } from '../i18n/format.js';
+import { useT } from '../i18n/index.jsx';
 
 const PAGE_SIZE = 30;
 const FALLBACK_RATIO = 0.8;
@@ -127,7 +128,9 @@ export default function Gallery({
   smartSearch = null, // useSmartSearch() state, or null when unavailable
   smartMatched = 0, // photos added to the results by smart search
   moreActions = [], // extra actions for the gallery's "More" menu (photo book, live wall…)
+  personHeader = null, // on a person's page: { birthday, anniversary, onStory, onEditDates }
 }) {
+  const t = useT();
   const columnCount = useColumnCount();
   // Photos already revealed don't fade in again when they move to another column.
   const revealedRef = useRef(new Set());
@@ -149,7 +152,7 @@ export default function Gallery({
   }, [photos]);
   const groups = useMemo(
     () => groupByMonth(visiblePhotos).map((group) => ({ ...group, columns: distributeIntoColumns(group.items, columnCount) })),
-    [visiblePhotos, columnCount],
+    [visiblePhotos, columnCount, t.lang], // eslint-disable-line react-hooks/exhaustive-deps -- month labels follow the language
   );
   const hasMore = visibleCount < photos.length;
 
@@ -164,7 +167,7 @@ export default function Gallery({
       else list.push({ key, label: getMonthLabel(photo), year: getYearKey(photo), start: index, count: 1 });
     });
     return list;
-  }, [photos]);
+  }, [photos, t.lang]); // eslint-disable-line react-hooks/exhaustive-deps
   const showScrubber = status === 'success' && months.length >= 3 && photos.length >= 40;
   const [scrub, setScrub] = useState({ visible: false, active: null });
   useEffect(() => {
@@ -236,7 +239,7 @@ export default function Gallery({
   }, [groups, scrollToMonth]);
 
   const isReady = status === 'success';
-  const resultLabel = query ? `${formatCount(photos.length)} found` : '';
+  const resultLabel = query ? t('{count} found', { count: formatCount(photos.length) }) : '';
 
   let content;
   if (status === 'unconfigured') {
@@ -246,7 +249,7 @@ export default function Gallery({
       <>
         <p className="mb-6 flex items-center gap-2 text-sm text-muted">
           <LoaderCircle className="h-4 w-4 animate-spin" />
-          {loadedCount > 0 ? `Gathering memories… ${formatCount(loadedCount)} found so far` : 'Gathering memories…'}
+          {loadedCount > 0 ? t('Gathering memories… {count} found so far', { count: formatCount(loadedCount) }) : t('Gathering memories…')}
         </p>
         <LoadingSkeleton columns={columnCount} />
       </>
@@ -318,7 +321,7 @@ export default function Gallery({
           </p>
           {hasMore && (
             <button type="button" onClick={loadMore} className="btn-ghost">
-              Load more
+              {t('Load more')}
             </button>
           )}
         </div>
@@ -330,8 +333,8 @@ export default function Gallery({
   const subtitle = collection
     ? [formatMediaCount(collection.photoCount, collection.videoCount), formatDateRange(collection.earliest, collection.latest)].filter(Boolean).join(' · ')
     : isReady && libraryCount > 0
-      ? `${formatCount(libraryCount)} memories, gathered in one place.`
-      : 'Every photograph, gathered in one place.';
+      ? t('{count} memories, gathered in one place.', { count: formatCount(libraryCount) })
+      : t('Every photograph, gathered in one place.');
 
   return (
     <section id="gallery" ref={sectionRef} className="scroll-mt-20 py-16 sm:py-24">
@@ -342,16 +345,16 @@ export default function Gallery({
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
           transition={{ duration: 0.7 }}
-          className="mb-8 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between"
+          className={`mb-8 flex flex-col gap-6 ${collection?.kind === 'person' && personHeader ? '' : 'lg:flex-row lg:items-end lg:justify-between'}`}
         >
           <div className="min-w-0">
             {collection ? (
               <button type="button" onClick={onClearCollection} className="group inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.22em] text-accent">
                 <ArrowLeft className="h-3.5 w-3.5 transition-transform group-hover:-translate-x-0.5" />
-                All photos
+                {t('All photos')}
               </button>
             ) : (
-              <p className="eyebrow">The Gallery</p>
+              <p className="eyebrow">{t('The Gallery')}</p>
             )}
             <AnimatePresence mode="wait" initial={false}>
               <motion.h2
@@ -362,7 +365,7 @@ export default function Gallery({
                 transition={{ duration: 0.35, ease: EASE }}
                 className="mt-3 truncate font-display text-4xl font-semibold tracking-tight sm:text-5xl"
               >
-                {collection ? collection.name : 'All Photos'}
+                {collection ? collection.name : t('All Photos')}
               </motion.h2>
             </AnimatePresence>
             <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-muted">
@@ -370,31 +373,74 @@ export default function Gallery({
               {isRefreshing && (
                 <span className="inline-flex items-center gap-1.5 text-xs">
                   <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
-                  Checking for new photos…
+                  {t('Checking for new photos…')}
                 </span>
               )}
             </p>
-            {canEdit && collection?.kind === 'person' && (
+            {collection?.kind === 'person' && personHeader && (personHeader.birthday || personHeader.anniversary) && (
+              <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
+                {personHeader.birthday && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Cake className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                    {t('Birthday: {date}', { date: personHeader.birthday })}
+                  </span>
+                )}
+                {personHeader.anniversary && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <BriefcaseBusiness className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                    {t('Joined: {date}', { date: personHeader.anniversary })}
+                  </span>
+                )}
+              </p>
+            )}
+            {collection?.kind === 'person' && personHeader && (
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button type="button" onClick={personHeader.onStory} className="btn-primary py-2" disabled={!isReady}>
+                  <BookHeart className="h-3.5 w-3.5" />
+                  {t('{name}’s story', { name: collection.name.split(/\s+/)[0] })}
+                </button>
+                {personHeader.onEditDates && (
+                  <button type="button" onClick={personHeader.onEditDates} className="btn-ghost py-2">
+                    <CalendarPlus className="h-3.5 w-3.5" />
+                    {t('Birthday & anniversary')}
+                  </button>
+                )}
+                {canEdit && (
+                  <>
+                    <button type="button" onClick={onRenamePerson} className="btn-ghost py-2">
+                      <Pencil className="h-3.5 w-3.5" />
+                      {t('Rename')}
+                    </button>
+                    <button type="button" onClick={onRemovePerson} className="btn-ghost py-2 hover:!border-red-300 hover:text-red-600">
+                      <Trash2 className="h-3.5 w-3.5" />
+                      {t('Remove tag')}
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+            {canEdit && collection?.kind === 'person' && !personHeader && (
               <div className="mt-4 flex gap-2">
                 <button type="button" onClick={onRenamePerson} className="btn-ghost py-2">
                   <Pencil className="h-3.5 w-3.5" />
-                  Rename
+                  {t('Rename')}
                 </button>
                 <button type="button" onClick={onRemovePerson} className="btn-ghost py-2 hover:!border-red-300 hover:text-red-600">
                   <Trash2 className="h-3.5 w-3.5" />
-                  Remove tag
+                  {t('Remove tag')}
                 </button>
               </div>
             )}
           </div>
 
+          <div className="min-w-0">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <SearchBar
               ref={searchRef}
               value={query}
               onChange={onQueryChange}
               resultCount={resultLabel}
-              placeholder={smartSearch && smartSearch.status !== 'off' && smartSearch.status !== 'error' ? 'Search anything: beach, cake, dog…' : 'Search names, people, captions…'}
+              placeholder={smartSearch && smartSearch.status !== 'off' && smartSearch.status !== 'error' ? t('Search anything: beach, cake, dog…') : t('Search names, people, captions…')}
             />
             <div className="flex flex-wrap gap-2 sm:flex-nowrap">
               <button
@@ -403,22 +449,22 @@ export default function Gallery({
                 disabled={!isReady || !photos.length}
                 aria-pressed={selectMode}
                 className={`btn-ghost h-12 flex-1 sm:flex-none ${selectMode ? '!border-accent !bg-accent-soft' : ''}`}
-                title={canEdit ? 'Select photos to download, tag or hide several at once' : 'Select photos to download several at once'}
+                title={canEdit ? t('Select photos to download, tag or hide several at once') : t('Select photos to download several at once')}
               >
                 <SquareCheckBig className="h-4 w-4" />
-                {selectMode ? 'Selecting' : 'Select'}
+                {selectMode ? t('Selecting') : t('Select')}
               </button>
               <button type="button" onClick={onToggleSort} disabled={!isReady || !libraryCount} className="btn-ghost h-12 flex-1 sm:flex-none" title="Change sort order">
                 <ArrowUpDown className="h-4 w-4" />
-                {sortOrder === 'newest' ? 'Newest' : 'Oldest'}
+                {sortOrder === 'newest' ? t('Newest') : t('Oldest')}
               </button>
               <button
                 type="button"
                 onClick={onDownload}
                 disabled={!isReady || !photos.length}
                 className="btn-ghost h-12 w-12 shrink-0 px-0"
-                aria-label="Download these photos as a zip"
-                title="Download all shown (zip)"
+                aria-label={t('Download these photos as a zip')}
+                title={t('Download all shown (zip)')}
               >
                 <Download className="h-4 w-4" />
               </button>
@@ -436,15 +482,15 @@ export default function Gallery({
                 onClick={onMakeVideo}
                 disabled={!isReady || !canMakeVideo}
                 className="btn-ghost h-12 w-12 shrink-0 px-0 disabled:cursor-not-allowed disabled:opacity-50"
-                aria-label="Make a highlight video"
-                title="Make a highlight video"
+                aria-label={t('Make a highlight video')}
+                title={t('Make a highlight video')}
               >
                 <Clapperboard className="h-4 w-4" />
               </button>
-              {moreActions.length > 0 && <MoreMenu items={moreActions} label="More ways to enjoy these photos" className="btn-ghost h-12 w-12 shrink-0 px-0" disabled={!isReady} />}
+              {moreActions.length > 0 && <MoreMenu items={moreActions.map((item) => ({ ...item, label: t(item.label), hint: item.hint && t(item.hint) }))} label={t('More ways to enjoy these photos')} className="btn-ghost h-12 w-12 shrink-0 px-0" disabled={!isReady} />}
               <button type="button" onClick={onSlideshow} disabled={!isReady || !canSlideshow} className="btn-primary h-12 min-w-[9rem] flex-1 py-0 disabled:cursor-not-allowed disabled:opacity-50 sm:min-w-0 sm:flex-none">
                 <Play className="h-4 w-4" fill="currentColor" />
-                Slideshow
+                {t('Slideshow')}
               </button>
             </div>
           </div>
@@ -453,15 +499,16 @@ export default function Gallery({
               <SmartSearchToggle smart={smartSearch} matched={smartMatched} query={query} />
             </div>
           )}
+          </div>
         </motion.div>
 
         {isReady && libraryCount > 0 && (
           <div className="mb-8 flex flex-col gap-4">
             <div className="inline-flex self-start rounded-full border border-line bg-paper p-1 shadow-soft" role="tablist" aria-label="Gallery view">
               {[
-                { key: 'all', label: collection?.kind === 'album' ? 'All in album' : 'All photos', icon: Images, count: scopeCount },
-                { key: 'favorites', label: 'Favorites', icon: Heart, count: favoritesCount },
-                ...(canEdit && (hiddenCount > 0 || view === 'hidden') ? [{ key: 'hidden', label: 'Hidden', icon: EyeOff, count: hiddenCount }] : []),
+                { key: 'all', label: collection?.kind === 'album' ? t('All in album') : t('All photos'), icon: Images, count: scopeCount },
+                { key: 'favorites', label: t('Favorites'), icon: Heart, count: favoritesCount },
+                ...(canEdit && (hiddenCount > 0 || view === 'hidden') ? [{ key: 'hidden', label: t('Hidden'), icon: EyeOff, count: hiddenCount }] : []),
               ].map(({ key, label, icon: Icon, count }) => {
                 const selected = view === key;
                 return (
@@ -487,11 +534,11 @@ export default function Gallery({
             {yearOptions.length > 1 && (
               <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0" role="group" aria-label="Filter by year">
                 <Chip selected={activeYear === 'all'} onClick={() => onYearChange('all')}>
-                  All years
+                  {t('All years')}
                 </Chip>
                 {yearOptions.map(({ year, count }) => (
                   <Chip key={year} selected={activeYear === year} onClick={() => onYearChange(year)}>
-                    {year === 'undated' ? 'Undated' : year}
+                    {year === 'undated' ? t('Undated') : year}
                     <span className="ml-1.5 text-xs opacity-60">{formatCount(count)}</span>
                   </Chip>
                 ))}

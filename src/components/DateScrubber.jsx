@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { useT } from '../i18n/index.jsx';
 
 const MIN_LABEL_GAP = 0.055; // of the track height, so year labels never overlap
 
@@ -10,6 +11,7 @@ const MIN_LABEL_GAP = 0.055; // of the track height, so year labels never overla
  * months: [{ key, label, shortLabel, year, start, count }] in gallery order; `total` photos in all.
  */
 export default function DateScrubber({ months, total, activeKey, visible, onJump }) {
+  const t = useT();
   const trackRef = useRef(null);
   const [drag, setDrag] = useState(null); // { fraction, month }
   const [hover, setHover] = useState(null);
@@ -78,7 +80,7 @@ export default function DateScrubber({ months, total, activeKey, visible, onJump
             ref={trackRef}
             role="slider"
             tabIndex={0}
-            aria-label="Jump to a date"
+            aria-label={t('Jump to a date')}
             aria-valuemin={0}
             aria-valuemax={Math.max(0, positioned.length - 1)}
             aria-valuenow={activeIndex}

@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Camera, Download, Heart, Menu, Moon, Search, Sun, X } from 'lucide-react';
+import { Camera, Check, Download, Heart, Languages, Menu, Moon, Search, Sun, X } from 'lucide-react';
+import { useLanguage, useT } from '../i18n/index.jsx';
 
 function buildNavLinks(hasAlbums, hasPeople, hasPlaces) {
   return [
@@ -17,7 +18,136 @@ const iconButtonClass = 'relative flex h-10 w-10 cursor-pointer items-center jus
 
 const MENU_ANIMATION_MS = 300;
 
+/** Globe button with a small menu of languages (desktop). */
+function LanguageMenu() {
+  const t = useT();
+  const { lang, setLang, languages } = useLanguage();
+  const [open, setOpen] = useState(false);
+  const wrapperRef = useRef(null);
+  const buttonRef = useRef(null);
+  const itemRefs = useRef([]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const handlePointer = (event) => !wrapperRef.current?.contains(event.target) && setOpen(false);
+    const handleKey = (event) => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      setOpen(false);
+      buttonRef.current?.focus();
+    };
+    document.addEventListener('pointerdown', handlePointer);
+    window.addEventListener('keydown', handleKey, true);
+    // Move focus into the menu, on the current language.
+    const currentIndex = Math.max(0, languages.findIndex((language) => language.code === lang));
+    requestAnimationFrame(() => itemRefs.current[currentIndex]?.focus());
+    return () => {
+      document.removeEventListener('pointerdown', handlePointer);
+      window.removeEventListener('keydown', handleKey, true);
+    };
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const choose = (code) => {
+    setLang(code);
+    setOpen(false);
+    buttonRef.current?.focus();
+  };
+
+  const onMenuKeyDown = (event) => {
+    const items = itemRefs.current.filter(Boolean);
+    const index = items.indexOf(document.activeElement);
+    let next = null;
+    if (event.key === 'ArrowDown') next = (index + 1) % items.length;
+    else if (event.key === 'ArrowUp') next = (index - 1 + items.length) % items.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = items.length - 1;
+    else if (event.key === 'Tab') setOpen(false);
+    if (next !== null) {
+      event.preventDefault();
+      items[next]?.focus();
+    }
+  };
+
+  return (
+    <div ref={wrapperRef} className="relative hidden md:block">
+      <button
+        ref={buttonRef}
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        className={`${iconButtonClass} ${open ? 'bg-sand' : ''}`}
+        aria-label={t('Language')}
+        title={t('Language')}
+        aria-haspopup="menu"
+        aria-expanded={open}
+      >
+        <Languages className="h-5 w-5" strokeWidth={1.8} />
+      </button>
+      <AnimatePresence>
+        {open && (
+          <motion.ul
+            role="menu"
+            aria-label={t('Language')}
+            onKeyDown={onMenuKeyDown}
+            initial={{ opacity: 0, y: -6, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -4, scale: 0.98 }}
+            transition={{ duration: 0.16 }}
+            className="absolute right-0 top-full z-50 mt-2 w-44 origin-top-right rounded-2xl border border-line bg-paper p-1.5 shadow-lift"
+          >
+            {languages.map((language, i) => (
+              <li key={language.code} role="none">
+                <button
+                  ref={(node) => (itemRefs.current[i] = node)}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={lang === language.code}
+                  lang={language.code}
+                  onClick={() => choose(language.code)}
+                  className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-sm outline-none transition-colors hover:bg-sand focus-visible:bg-sand ${
+                    lang === language.code ? 'font-semibold text-ink' : 'text-muted hover:text-ink'
+                  }`}
+                >
+                  {language.label}
+                  {lang === language.code && <Check className="h-4 w-4 text-accent" />}
+                </button>
+              </li>
+            ))}
+          </motion.ul>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+/** A row of language buttons for the mobile menu. */
+function LanguageRow() {
+  const t = useT();
+  const { lang, setLang, languages } = useLanguage();
+  return (
+    <div className="mt-2 flex items-center gap-3 rounded-2xl border border-line px-4 py-3" role="group" aria-label={t('Language')}>
+      <Languages className="h-5 w-5 shrink-0 text-muted" aria-hidden="true" />
+      <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
+        {languages.map((language) => (
+          <button
+            key={language.code}
+            type="button"
+            lang={language.code}
+            aria-pressed={lang === language.code}
+            onClick={() => setLang(language.code)}
+            className={`cursor-pointer rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors ${
+              lang === language.code ? 'bg-ink text-canvas' : 'text-muted hover:bg-sand hover:text-ink'
+            }`}
+          >
+            {language.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function Navbar({ onSearchClick, onFavoritesClick, favoritesCount = 0, hasAlbums = false, hasPeople = false, hasPlaces = false, theme, onToggleTheme, canInstall, onInstall }) {
+  const t = useT();
   const navLinks = useMemo(() => buildNavLinks(hasAlbums, hasPeople, hasPlaces), [hasAlbums, hasPeople, hasPlaces]);
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -83,7 +213,7 @@ export default function Navbar({ onSearchClick, onFavoritesClick, favoritesCount
         scrolled || menuOpen ? 'border-b border-line/80 bg-canvas/85 backdrop-blur-xl' : 'border-b border-transparent bg-transparent'
       }`}
     >
-      <nav className="mx-auto flex h-16 max-w-7xl items-center justify-between px-5 sm:px-8 lg:h-20" aria-label="Main">
+      <nav className="mx-auto flex h-16 max-w-7xl items-center justify-between px-5 sm:px-8 lg:h-20" aria-label={t('Main')}>
         <a href="#home" className="group flex items-center gap-2.5" onClick={(event) => handleNavClick(event, '#home')}>
           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-ink text-canvas shadow-soft transition-transform duration-300 group-hover:rotate-[-6deg]">
             <Camera className="h-4.5 w-4.5" strokeWidth={1.8} />
@@ -97,13 +227,13 @@ export default function Navbar({ onSearchClick, onFavoritesClick, favoritesCount
               <a
                 href={link.href}
                 onClick={(event) => handleNavClick(event, link.href)}
-                className={`relative rounded-full px-4 py-2 text-sm font-medium transition-colors duration-200 ${
+                className={`relative rounded-full px-3 py-2 text-sm font-medium transition-colors duration-200 lg:px-4 ${
                   active === link.href ? 'text-ink' : 'text-muted hover:text-ink'
                 }`}
               >
-                {link.label}
+                {t(link.label)}
                 {active === link.href && (
-                  <motion.span layoutId="nav-active" className="absolute inset-x-4 -bottom-0.5 h-px bg-accent" transition={{ type: 'spring', stiffness: 380, damping: 32 }} />
+                  <motion.span layoutId="nav-active" className="absolute inset-x-3 -bottom-0.5 h-px bg-accent lg:inset-x-4" transition={{ type: 'spring', stiffness: 380, damping: 32 }} />
                 )}
               </a>
             </li>
@@ -115,8 +245,8 @@ export default function Navbar({ onSearchClick, onFavoritesClick, favoritesCount
             type="button"
             onClick={handleFavorites}
             className="relative flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-ink transition-colors hover:bg-sand"
-            aria-label={`Favorites (${favoritesCount})`}
-            title="Favorites"
+            aria-label={t('Favorites ({count})', { count: favoritesCount })}
+            title={t('Favorites')}
           >
             <Heart className={`h-5 w-5 ${favoritesCount ? 'text-rose-500' : ''}`} fill={favoritesCount ? 'currentColor' : 'none'} strokeWidth={1.8} />
             <AnimatePresence>
@@ -135,16 +265,17 @@ export default function Navbar({ onSearchClick, onFavoritesClick, favoritesCount
             </AnimatePresence>
           </button>
           {canInstall && (
-            <button type="button" onClick={onInstall} className={`${iconButtonClass} hidden md:flex`} aria-label="Install app" title="Install app">
+            <button type="button" onClick={onInstall} className={`${iconButtonClass} hidden md:flex`} aria-label={t('Install app')} title={t('Install app')}>
               <Download className="h-5 w-5" strokeWidth={1.8} />
             </button>
           )}
+          <LanguageMenu />
           <button
             type="button"
             onClick={onToggleTheme}
             className={iconButtonClass}
-            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-            title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
+            aria-label={theme === 'dark' ? t('Switch to light mode') : t('Switch to dark mode')}
+            title={theme === 'dark' ? t('Light mode') : t('Dark mode')}
           >
             <AnimatePresence mode="wait" initial={false}>
               <motion.span
@@ -162,7 +293,7 @@ export default function Navbar({ onSearchClick, onFavoritesClick, favoritesCount
             type="button"
             onClick={handleSearch}
             className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-ink transition-colors hover:bg-sand"
-            aria-label="Search photos"
+            aria-label={t('Search photos')}
           >
             <Search className="h-5 w-5" strokeWidth={1.8} />
           </button>
@@ -170,7 +301,7 @@ export default function Navbar({ onSearchClick, onFavoritesClick, favoritesCount
             type="button"
             onClick={() => setMenuOpen((open) => !open)}
             className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-ink transition-colors hover:bg-sand md:hidden"
-            aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+            aria-label={menuOpen ? t('Close menu') : t('Open menu')}
             aria-expanded={menuOpen}
           >
             {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
@@ -195,10 +326,13 @@ export default function Navbar({ onSearchClick, onFavoritesClick, favoritesCount
                     onClick={(event) => handleNavClick(event, link.href)}
                     className={`block rounded-2xl px-4 py-3 font-display text-2xl transition-colors ${active === link.href ? 'bg-sand text-ink' : 'text-muted hover:bg-sand hover:text-ink'}`}
                   >
-                    {link.label}
+                    {t(link.label)}
                   </a>
                 </motion.li>
               ))}
+              <li>
+                <LanguageRow />
+              </li>
               {canInstall && (
                 <li>
                   <button
@@ -207,7 +341,7 @@ export default function Navbar({ onSearchClick, onFavoritesClick, favoritesCount
                     className="mt-2 flex w-full cursor-pointer items-center gap-3 rounded-2xl border border-line px-4 py-3 text-left text-base font-medium text-ink hover:bg-sand"
                   >
                     <Download className="h-5 w-5" />
-                    Install Memories app
+                    {t('Install Memories app')}
                   </button>
                 </li>
               )}

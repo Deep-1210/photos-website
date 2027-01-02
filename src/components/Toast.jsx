@@ -1,7 +1,12 @@
 import { AnimatePresence, motion } from 'framer-motion';
+import { useT } from '../i18n/index.jsx';
 
-/** Small status message shown near the top of the screen. `toast` is { id, message } or null. */
+/**
+ * Small status message shown near the top of the screen. `toast` is { id, message } or null.
+ * A plain English message that has a translation is shown translated; anything else as given.
+ */
 export default function Toast({ toast }) {
+  const t = useT();
   return (
     <div className="pointer-events-none fixed inset-x-0 top-20 z-[80] flex justify-center px-4" role="status" aria-live="polite">
       <AnimatePresence>
@@ -14,7 +19,7 @@ export default function Toast({ toast }) {
             transition={{ duration: 0.25 }}
             className="rounded-full bg-ink/95 px-5 py-3 text-sm font-medium text-canvas shadow-lift ring-1 ring-line backdrop-blur"
           >
-            {toast.message}
+            {typeof toast.message === 'string' ? t(toast.message) : toast.message}
           </motion.div>
         )}
       </AnimatePresence>

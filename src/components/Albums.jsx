@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowRight, FolderOpen, Play } from 'lucide-react';
 import FallbackImage from './FallbackImage.jsx';
-import { formatMediaCount, getThumbnailSources, getThumbnailUrl, preloadImage } from '../utils/imageHelpers.js';
-import { formatDateRange } from '../utils/albumHelpers.js';
+import { getThumbnailSources, getThumbnailUrl, preloadImage } from '../utils/imageHelpers.js';
+import { useT } from '../i18n/index.jsx';
+import { formatDateRange, formatMediaCount } from '../i18n/format.js';
 
 const INITIAL_VISIBLE = 8;
 const PREVIEW_MS = 1100;
@@ -27,6 +28,7 @@ function useCyclingCover(album, active) {
 }
 
 function AlbumCard({ album, index, onOpen, onPlay }) {
+  const t = useT();
   const [hovered, setHovered] = useState(false);
   const cover = useCyclingCover(album, hovered);
   const canPlay = album.photoCount > 0 && onPlay;
@@ -43,7 +45,7 @@ function AlbumCard({ album, index, onOpen, onPlay }) {
       onBlur={() => setHovered(false)}
       className="group relative aspect-[4/3] w-full overflow-hidden rounded-3xl bg-sand shadow-soft ring-1 ring-black/5 transition-shadow duration-500 hover:shadow-lift"
     >
-      <button type="button" onClick={() => onOpen(album.id)} className="absolute inset-0 block h-full w-full cursor-pointer text-left" aria-label={`Open album ${album.name}`}>
+      <button type="button" onClick={() => onOpen(album.id)} className="absolute inset-0 block h-full w-full cursor-pointer text-left" aria-label={t('Open album {name}', { name: album.name })}>
         {/* Stacked-photo edge for an album feel. */}
         <span className="absolute inset-x-6 -top-1 z-10 h-3 rounded-t-2xl bg-paper/60" aria-hidden="true" />
         {cover ? (
@@ -88,8 +90,8 @@ function AlbumCard({ album, index, onOpen, onPlay }) {
           type="button"
           onClick={() => onPlay(album.id)}
           className="absolute right-3 top-3 flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-black/35 text-white opacity-0 backdrop-blur-md transition-all duration-300 hover:scale-105 hover:bg-black/55 focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
-          aria-label={`Play a slideshow of ${album.name}`}
-          title="Play slideshow"
+          aria-label={t('Play a slideshow of {name}', { name: album.name })}
+          title={t('Play slideshow')}
         >
           <Play className="ml-0.5 h-4 w-4" fill="currentColor" />
         </button>
@@ -99,6 +101,7 @@ function AlbumCard({ album, index, onOpen, onPlay }) {
 }
 
 export default function Albums({ albums, status, onOpenAlbum, onPlayAlbum }) {
+  const t = useT();
   const [showAll, setShowAll] = useState(false);
   if (status === 'loading' || albums.length === 0) return null;
   const visible = showAll ? albums : albums.slice(0, INITIAL_VISIBLE);
@@ -107,10 +110,10 @@ export default function Albums({ albums, status, onOpenAlbum, onPlayAlbum }) {
     <section id="albums" className="scroll-mt-20 py-16 sm:py-24">
       <div className="mx-auto max-w-7xl px-5 sm:px-8">
         <motion.div initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ duration: 0.7 }} className="mb-10">
-          <p className="eyebrow">Events</p>
-          <h2 className="mt-3 font-display text-4xl font-semibold tracking-tight sm:text-5xl">Albums</h2>
+          <p className="eyebrow">{t('Events')}</p>
+          <h2 className="mt-3 font-display text-4xl font-semibold tracking-tight sm:text-5xl">{t('Albums')}</h2>
           <p className="mt-3 text-muted">
-            {albums.length} {albums.length === 1 ? 'event' : 'events'}, each with its own collection of moments.
+            {t.plural(albums.length, '1 event, each with its own collection of moments.', '{count} events, each with its own collection of moments.')}
           </p>
         </motion.div>
 
@@ -123,7 +126,7 @@ export default function Albums({ albums, status, onOpenAlbum, onPlayAlbum }) {
         {albums.length > INITIAL_VISIBLE && (
           <div className="mt-10 flex justify-center">
             <button type="button" onClick={() => setShowAll((value) => !value)} className="btn-ghost">
-              {showAll ? 'Show fewer albums' : `Show all ${albums.length} albums`}
+              {showAll ? t('Show fewer albums') : t('Show all {count} albums', { count: t.number(albums.length) })}
             </button>
           </div>
         )}
