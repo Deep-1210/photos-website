@@ -1,15 +1,17 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { MapPin } from 'lucide-react';
+import { MapPin, Route } from 'lucide-react';
 import { formatCount } from '../utils/imageHelpers.js';
+import { buildStops } from '../utils/tripStops.js';
 
 // The map library (~150 KB) is only downloaded when this section comes near the screen.
 const MapView = lazy(() => import('./MapView.jsx'));
 
 /** A map of every photo that has a GPS location. */
-export default function Places({ photos, onOpenPhotos }) {
+export default function Places({ photos, onOpenPhotos, onReplay }) {
   const sectionRef = useRef(null);
   const [near, setNear] = useState(false);
+  const stopCount = useMemo(() => buildStops(photos).length, [photos]);
 
   useEffect(() => {
     const node = sectionRef.current;
@@ -29,7 +31,8 @@ export default function Places({ photos, onOpenPhotos }) {
   return (
     <section id="places" ref={sectionRef} className="scroll-mt-20 py-16 sm:py-24">
       <div className="mx-auto max-w-7xl px-5 sm:px-8">
-        <motion.div initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ duration: 0.7 }} className="mb-8">
+        <motion.div initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ duration: 0.7 }} className="mb-8 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+          <div>
           <p className="eyebrow flex items-center gap-2">
             <MapPin className="h-3.5 w-3.5" />
             Places
@@ -38,6 +41,13 @@ export default function Places({ photos, onOpenPhotos }) {
           <p className="mt-3 text-muted">
             {formatCount(photos.length)} {photos.length === 1 ? 'photo has' : 'photos have'} a location. Click a pin to zoom in or open the photos.
           </p>
+          </div>
+          {onReplay && stopCount >= 2 && (
+            <button type="button" onClick={() => onReplay(photos)} className="btn-primary self-start sm:self-auto">
+              <Route className="h-4 w-4" />
+              Replay the journey
+            </button>
+          )}
         </motion.div>
         <motion.div
           initial={{ opacity: 0, y: 24 }}

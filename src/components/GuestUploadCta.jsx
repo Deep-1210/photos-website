@@ -15,7 +15,7 @@ export default function GuestUploadCta({ folder, onUpload }) {
     }
   };
   return (
-    <section className="py-6" aria-label="Add your photos">
+    <section id="add-photos" className="scroll-mt-20 py-6" aria-label="Add your photos">
       <div className="mx-auto max-w-7xl px-5 sm:px-8">
         <motion.div
           initial={{ opacity: 0, y: 20 }}

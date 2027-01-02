@@ -49,7 +49,7 @@ export async function fetchDriveUser(token) {
 
 /**
  * Change a file's caption, people, hidden flag, rotation, featured or album-cover flag. Reads the file's current description from Drive first,
- * so edits made elsewhere are never lost, applies `transform(meta) → meta` and writes the result back.
+ * so edits made elsewhere are never lost, applies `transform(meta, fileId) → meta` and writes the result back.
  * @returns {Promise<{ meta: object, changed: boolean }>} meta as parseDescription returns it
  */
 export async function updateFileMeta(fileId, transform, token) {
@@ -58,7 +58,7 @@ export async function updateFileMeta(fileId, transform, token) {
   if (current?.capabilities?.canEdit === false) throw new TagEditError('You don’t have edit access to this photo in Google Drive.', 'forbidden');
 
   const before = parseDescription(current?.description);
-  const proposed = transform(before);
+  const proposed = transform(before, fileId);
   const after = normalizeMeta(proposed);
   if (sameMeta(before, after)) return { meta: before, changed: false };
 
@@ -75,3 +75,7 @@ export const setHidden = (hidden) => (meta) => ({ ...meta, hidden });
 export const rotateBy = (degrees) => (meta) => ({ ...meta, rotate: normalizeRotation((meta.rotate || 0) + degrees) });
 export const setFeatured = (featured) => (meta) => ({ ...meta, featured });
 export const setCover = (cover) => (meta) => ({ ...meta, cover });
+/** One date for every photo ('' clears it, so the camera's date shows again). */
+export const setDate = (date) => (meta) => ({ ...meta, date });
+/** A different date per photo: Map of file id → date setting (used to shift dates). */
+export const setDates = (dates) => (meta, fileId) => ({ ...meta, date: dates.has(fileId) ? dates.get(fileId) : meta.date });

@@ -3,8 +3,9 @@ import { motion, Reorder, useDragControls } from 'framer-motion';
 import { ArrowDown, ArrowUp, Film, GripVertical, Plus, RotateCcw, X } from 'lucide-react';
 import FallbackImage from './FallbackImage.jsx';
 import { formatCount, formatDate, getThumbnailSources } from '../utils/imageHelpers.js';
+import { HOLDS } from '../video/editOptions.js';
 
-function Row({ photo, index, count, caption, onCaption, onMove, onRemove }) {
+function Row({ photo, index, count, caption, hold, onCaption, onHold, onMove, onRemove }) {
   const controls = useDragControls();
   return (
     <Reorder.Item
@@ -39,7 +40,22 @@ function Row({ photo, index, count, caption, onCaption, onMove, onRemove }) {
           aria-label={`Caption for photo ${index + 1}`}
           className="h-10 w-full rounded-xl border border-white/10 bg-white/5 px-3 text-sm text-white outline-none placeholder:text-white/35 focus:border-white/40"
         />
-        <p className="mt-1 truncate text-[11px] text-white/40">{[photo.displayDate ? formatDate(photo.displayDate, { short: true }) : null, photo.albumName].filter(Boolean).join(' · ')}</p>
+        <div className="mt-1 flex items-center gap-2">
+          <p className="min-w-0 flex-1 truncate text-[11px] text-white/40">{[photo.displayDate ? formatDate(photo.displayDate, { short: true }) : null, photo.albumName].filter(Boolean).join(' · ')}</p>
+          <select
+            value={hold || 'auto'}
+            onChange={(event) => onHold(photo.id, event.target.value)}
+            aria-label={`Time on screen for photo ${index + 1}`}
+            title="How long this photo stays on screen"
+            className={`h-6 shrink-0 cursor-pointer rounded-md border bg-transparent px-1 text-[11px] outline-none focus:border-white/40 [&>option]:bg-stone-900 ${hold && hold !== 'auto' ? 'border-amber-300/60 text-amber-200' : 'border-white/10 text-white/55'}`}
+          >
+            {HOLDS.map((option) => (
+              <option key={option.key} value={option.key}>
+                {option.key === 'auto' ? 'Time: auto' : option.label}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
       <div className="flex shrink-0 flex-col sm:flex-row">
         <button type="button" onClick={() => onMove(index, -1)} disabled={index === 0} className="icon-btn-dark h-8 w-8 disabled:opacity-25" aria-label="Move earlier">
@@ -60,7 +76,7 @@ function Row({ photo, index, count, caption, onCaption, onMove, onRemove }) {
  * Pick which photos go in the highlight video, in what order, with an optional caption on each.
  * `chosen` is the current list (automatic or by hand); `candidates` is everything that can be added.
  */
-export default function PhotoChooser({ chosen, candidates, manual, captions, onOrderChange, onCaption, onReset, onClose }) {
+export default function PhotoChooser({ chosen, candidates, manual, captions, holds, onOrderChange, onCaption, onHold, onReset, onClose }) {
   const byId = useMemo(() => new Map(candidates.map((photo) => [photo.id, photo])), [candidates]);
   const [ids, setIds] = useState(() => chosen.map((photo) => photo.id));
   const [showAll, setShowAll] = useState(false);
@@ -122,7 +138,9 @@ export default function PhotoChooser({ chosen, candidates, manual, captions, onO
                   index={index}
                   count={ids.length}
                   caption={captions.get(id)}
+                  hold={holds.get(id)}
                   onCaption={onCaption}
+                  onHold={onHold}
                   onMove={move}
                   onRemove={(removeId) => commit(ids.filter((item) => item !== removeId))}
                 />

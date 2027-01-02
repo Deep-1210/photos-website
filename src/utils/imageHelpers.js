@@ -1,5 +1,5 @@
 import { personKey } from './peopleHelpers.js';
-import { parseDescription } from './descriptionHelpers.js';
+import { dateFromSetting, parseDescription } from './descriptionHelpers.js';
 
 export const PLACEHOLDER_IMAGE = `${import.meta.env.BASE_URL}placeholder.svg`;
 
@@ -120,7 +120,7 @@ export function normalizeMedia(file, album = null) {
   const createdAt = parseIsoDate(file.createdTime);
   const takenAt = isVideo ? null : parseExifTime(file.imageMediaMetadata?.time);
   const title = prettifyFileName(file.name);
-  const { caption, people, hidden, rotate, featured, cover } = parseDescription(file.description);
+  const { caption, people, hidden, rotate, featured, cover, date } = parseDescription(file.description);
   const baseAspectRatio = computeAspectRatio(metadata);
   return {
     id: file.id,
@@ -134,6 +134,7 @@ export function normalizeMedia(file, album = null) {
     rotate: isVideo ? 0 : rotate,
     featured,
     cover,
+    dateSetting: date, // "YYYY-MM-DD[ HH:MM]" set by an editor, or ''
     mimeType: file.mimeType,
     isVideo,
     isAudio,
@@ -143,7 +144,7 @@ export function normalizeMedia(file, album = null) {
     albumName: album?.name || null,
     createdAt,
     takenAt,
-    displayDate: takenAt || createdAt,
+    displayDate: dateFromSetting(date) || takenAt || createdAt,
     thumbnailLink: file.thumbnailLink || null,
     webViewLink: file.webViewLink || null,
     width: Number(metadata?.width) || null,
@@ -168,10 +169,12 @@ export function displaySize(photo) {
 }
 
 /** A copy of a photo with new description details, keeping search text and shape in step. */
-export function withMeta(photo, { caption, people, hidden, rotate = 0, featured = false, cover = false }) {
+export function withMeta(photo, { caption, people, hidden, rotate = 0, featured = false, cover = false, date = '' }) {
   const angle = photo.isVideo ? 0 : rotate;
   return {
     ...photo,
+    dateSetting: date,
+    displayDate: dateFromSetting(date) || photo.takenAt || photo.createdAt,
     caption,
     hidden,
     rotate: angle,

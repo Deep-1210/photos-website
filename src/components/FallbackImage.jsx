@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from 'react';
+import { memo, useCallback, useState } from 'react';
 import { PLACEHOLDER_IMAGE } from '../utils/imageHelpers.js';
 
 /**
@@ -9,11 +9,20 @@ function FallbackImage({ sources, alt, className = '', loading = 'lazy', onLoad,
   const sourceKey = sources.join('|');
   const [index, setIndex] = useState(0);
   const [loaded, setLoaded] = useState(false);
+  const [shownKey, setShownKey] = useState(sourceKey);
 
-  useEffect(() => {
+  // New sources: start over. Done while rendering (not in an effect) so a cached image whose
+  // load event fires straight away is not reset to invisible afterwards.
+  if (shownKey !== sourceKey) {
+    setShownKey(sourceKey);
     setIndex(0);
     setLoaded(false);
-  }, [sourceKey]);
+  }
+
+  // A cached image can finish before React attaches onLoad: catch that too.
+  const checkComplete = useCallback((node) => {
+    if (node?.complete && node.naturalWidth > 0) setLoaded(true);
+  }, []);
 
   const failed = index >= sources.length;
   const src = failed ? PLACEHOLDER_IMAGE : sources[index];
@@ -22,6 +31,7 @@ function FallbackImage({ sources, alt, className = '', loading = 'lazy', onLoad,
   const image = (
     <img
       {...rest}
+      ref={checkComplete}
       style={rotate === 180 ? { ...style, rotate: '180deg' } : quarter ? { ...style, '--rot': `${rotate}deg` } : style}
       src={src}
       alt={alt}

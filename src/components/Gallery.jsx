@@ -4,6 +4,8 @@ import { ArrowLeft, ArrowUpDown, Clapperboard, Download, EyeOff, Heart, Images, 
 import PhotoCard from './PhotoCard.jsx';
 import DateScrubber from './DateScrubber.jsx';
 import SearchBar from './SearchBar.jsx';
+import SmartSearchToggle from './SmartSearchToggle.jsx';
+import MoreMenu from './MoreMenu.jsx';
 import LoadingSkeleton from './LoadingSkeleton.jsx';
 import { EmptyState, ErrorState, NoFavoritesState, NoResultsState, UnconfiguredState } from './StatusStates.jsx';
 import useInfiniteScroll from '../hooks/useInfiniteScroll.js';
@@ -122,6 +124,9 @@ export default function Gallery({
   onRemovePerson,
   onDownload,
   hiddenCount = 0,
+  smartSearch = null, // useSmartSearch() state, or null when unavailable
+  smartMatched = 0, // photos added to the results by smart search
+  moreActions = [], // extra actions for the gallery's "More" menu (photo book, live wall…)
 }) {
   const columnCount = useColumnCount();
   // Photos already revealed don't fade in again when they move to another column.
@@ -384,7 +389,13 @@ export default function Gallery({
           </div>
 
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <SearchBar ref={searchRef} value={query} onChange={onQueryChange} resultCount={resultLabel} />
+            <SearchBar
+              ref={searchRef}
+              value={query}
+              onChange={onQueryChange}
+              resultCount={resultLabel}
+              placeholder={smartSearch && smartSearch.status !== 'off' && smartSearch.status !== 'error' ? 'Search anything: beach, cake, dog…' : 'Search names, people, captions…'}
+            />
             <div className="flex flex-wrap gap-2 sm:flex-nowrap">
               <button
                 type="button"
@@ -430,12 +441,18 @@ export default function Gallery({
               >
                 <Clapperboard className="h-4 w-4" />
               </button>
+              {moreActions.length > 0 && <MoreMenu items={moreActions} label="More ways to enjoy these photos" className="btn-ghost h-12 w-12 shrink-0 px-0" disabled={!isReady} />}
               <button type="button" onClick={onSlideshow} disabled={!isReady || !canSlideshow} className="btn-primary h-12 min-w-[9rem] flex-1 py-0 disabled:cursor-not-allowed disabled:opacity-50 sm:min-w-0 sm:flex-none">
                 <Play className="h-4 w-4" fill="currentColor" />
                 Slideshow
               </button>
             </div>
           </div>
+          {isReady && libraryCount > 0 && smartSearch && (
+            <div className="mt-3 flex justify-start sm:justify-end">
+              <SmartSearchToggle smart={smartSearch} matched={smartMatched} query={query} />
+            </div>
+          )}
         </motion.div>
 
         {isReady && libraryCount > 0 && (

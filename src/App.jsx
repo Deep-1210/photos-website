@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig } from 'framer-motion';
+import { BookOpen, Route, Tv } from 'lucide-react';
 import Navbar from './components/Navbar.jsx';
 import Hero from './components/Hero.jsx';
 import RecentPhotos from './components/RecentPhotos.jsx';
@@ -22,6 +23,10 @@ import useFavorites from './hooks/useFavorites.js';
 import useTheme from './hooks/useTheme.js';
 import useInstallPrompt from './hooks/useInstallPrompt.js';
 import useDriveAuth from './hooks/useDriveAuth.js';
+import useSmartSearch from './hooks/useSmartSearch.js';
+import { saveCopyToDrive } from './uploads/saveCopy.js';
+import { composeDescription } from './utils/descriptionHelpers.js';
+import { buildStops } from './utils/tripStops.js';
 import { addNames, removeKey, renameKey, rotateBy, setCaption, setCover, setFeatured, setHidden, updateFileMeta } from './services/driveTagService.js';
 import { getDriveConfig, getUploadFolder } from './services/googleDriveService.js';
 import { getClientId } from './services/driveAuth.js';
@@ -45,6 +50,13 @@ const CleanUp = lazy(() => import('./components/CleanUp.jsx'));
 const FaceSuggestions = lazy(() => import('./components/FaceSuggestions.jsx'));
 const QrDialog = lazy(() => import('./components/QrDialog.jsx'));
 const PromptDialog = lazy(() => import('./components/PromptDialog.jsx'));
+const BulkEditDialog = lazy(() => import('./components/BulkEditDialog.jsx'));
+const PhotoBook = lazy(() => import('./components/PhotoBook.jsx'));
+const GreetingCard = lazy(() => import('./components/GreetingCard.jsx'));
+const ThenAndNow = lazy(() => import('./components/ThenAndNow.jsx'));
+const EventWall = lazy(() => import('./components/EventWall.jsx'));
+const PhotoEditor = lazy(() => import('./components/PhotoEditor.jsx'));
+const TripReplay = lazy(() => import('./components/TripReplay.jsx'));
 
 const RECENT_COUNT = 12;
 const TOAST_MS = 2600;
@@ -86,6 +98,8 @@ export default function App() {
   const [collage, setCollage] = useState(null); // { photos, title }
   const [yearStory, setYearStory] = useState(null); // a year number
   const [editorTool, setEditorTool] = useState(null); // 'cleanup' | 'faces'
+  const [creative, setCreative] = useState(null); // { kind: 'book' | 'card' | 'compare' | 'wall' | 'trip' | 'edit', photos, title, photo }
+  const [bulk, setBulk] = useState(null); // editor dialog for many photos: { kind: 'caption' | 'date', photos }
   const [qr, setQr] = useState(null); // { url, title, subtitle }
   const [toast, setToast] = useState(null);
   const [busyIds, setBusyIds] = useState(() => new Set()); // photos being saved to Drive
@@ -127,6 +141,7 @@ export default function App() {
   const canEdit = auth.isSignedIn;
   // Hidden photos are left out everywhere; editors can find them in the gallery's Hidden tab.
   const photos = useMemo(() => allPhotos.filter((photo) => !photo.hidden), [allPhotos]);
+  const smartSearch = useSmartSearch(allPhotos, deferredQuery);
   const albums = useMemo(() => buildAlbums(photos), [photos]);
   const photoMap = useMemo(() => new Map(allPhotos.map((photo) => [photo.id, photo])), [allPhotos]);
   const onThisDay = useMemo(() => buildOnThisDay(photos), [photos]);
@@ -184,13 +199,19 @@ export default function App() {
   }, [viewPhotos]);
   const activeYear = yearOptions.some((option) => option.year === selectedYear) ? selectedYear : 'all';
 
-  // Client-side filtering — no extra API requests.
-  const galleryPhotos = useMemo(() => {
+  // Client-side filtering — no extra API requests. Smart search adds photos that match by what's in them,
+  // after the ones whose name, people or caption match.
+  const smartScores = smartSearch.scores;
+  const { galleryPhotos, smartMatched } = useMemo(() => {
     const byYear = activeYear === 'all' ? viewPhotos : viewPhotos.filter((photo) => getYearKey(photo) === activeYear);
     const terms = deferredQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    if (!terms.length) return byYear;
-    return byYear.filter((photo) => terms.every((term) => photo.searchText.includes(term)));
-  }, [viewPhotos, activeYear, deferredQuery]);
+    if (!terms.length) return { galleryPhotos: byYear, smartMatched: 0 };
+    const byText = byYear.filter((photo) => terms.every((term) => photo.searchText.includes(term)));
+    if (!smartScores?.size) return { galleryPhotos: byText, smartMatched: 0 };
+    const found = new Set(byText.map((photo) => photo.id));
+    const extra = byYear.filter((photo) => !found.has(photo.id) && smartScores.has(photo.id)).sort((a, b) => smartScores.get(b.id) - smartScores.get(a.id));
+    return { galleryPhotos: [...byText, ...extra], smartMatched: extra.length };
+  }, [viewPhotos, activeYear, deferredQuery, smartScores]);
 
   const recentPhotos = useMemo(() => photos.slice(0, RECENT_COUNT), [photos]);
   const gallerySlideshowPhotos = useMemo(() => onlyImages(galleryPhotos), [galleryPhotos]);
@@ -487,6 +508,42 @@ export default function App() {
 
   const peopleNames = useMemo(() => people.map((person) => person.name), [people]);
 
+  /** An edited photo saved as a new file next to the original, keeping its caption, people and date. */
+  const saveEditedCopy = useCallback(
+    async (photo, blob, { fileName, hideOriginal }) => {
+      const { apiKey, folderId } = getDriveConfig();
+      const pad = (n) => String(n).padStart(2, '0');
+      const when = photo.displayDate;
+      const date = photo.dateSetting || (when ? `${when.getFullYear()}-${pad(when.getMonth() + 1)}-${pad(when.getDate())} ${pad(when.getHours())}:${pad(when.getMinutes())}` : '');
+      try {
+        const saved = await saveCopyToDrive({
+          blob,
+          fileName,
+          folder: { id: photo.parentId || folderId, name: photo.albumName || 'your photos folder' },
+          description: composeDescription({ caption: photo.caption, people: photo.people, date }),
+          apiKey,
+        });
+        if (!saved) return false;
+        if (hideOriginal) await setPhotosHidden([photo.id], true);
+        showToast(`Saved “${saved.name}” to Google Drive. It appears in a moment.`);
+        setTimeout(retry, 3000); // give Drive a moment to make the thumbnail
+        return true;
+      } catch (err) {
+        showToast(err.message || 'The copy couldn’t be saved to Google Drive.');
+        return false;
+      }
+    },
+    [setPhotosHidden, showToast, retry],
+  );
+  const creativeTools = useMemo(
+    () => ({
+      editPhoto: (photo) => setCreative({ kind: 'edit', photo }),
+      makeCard: (photo) => setCreative({ kind: 'card', photos: [photo] }),
+    }),
+    [],
+  );
+  const editDate = useCallback((photo) => setBulk({ kind: 'date', photos: [photo] }), []);
+
   const editor = useMemo(
     () => ({
       enabled: auth.enabled,
@@ -503,8 +560,10 @@ export default function App() {
       rotate: rotatePhotos,
       setFeatured: setPhotosFeatured,
       setAlbumCover,
+      editDate,
+      tools: creativeTools,
     }),
-    [auth.enabled, auth.isSignedIn, auth.signingIn, signIn, signOut, peopleNames, busyIds, addPeople, removePeople, saveCaption, setPhotosHidden, rotatePhotos, setPhotosFeatured, setAlbumCover],
+    [auth.enabled, auth.isSignedIn, auth.signingIn, signIn, signOut, peopleNames, busyIds, addPeople, removePeople, saveCaption, setPhotosHidden, rotatePhotos, setPhotosFeatured, setAlbumCover, editDate, creativeTools],
   );
 
   const toggleSelect = useCallback((id) => {
@@ -582,6 +641,23 @@ export default function App() {
 
   const galleryLabel = collection?.name || (activeView === 'favorites' ? 'Favorites' : activeView === 'hidden' ? 'Hidden photos' : 'Memories');
   const selectedPhotos = useMemo(() => galleryPhotos.filter((photo) => selectedIds.has(photo.id)), [galleryPhotos, selectedIds]);
+  const galleryTitle = galleryLabel === 'Hidden photos' ? 'Memories' : galleryLabel;
+  const galleryHasTrip = useMemo(() => buildStops(galleryPhotos).length >= 2, [galleryPhotos]);
+  const galleryMore = useMemo(
+    () => [
+      { key: 'book', label: 'Photo book (PDF)', icon: BookOpen, onClick: () => setCreative({ kind: 'book', photos: gallerySlideshowPhotos, title: galleryTitle }), disabled: !gallerySlideshowPhotos.length },
+      { key: 'wall', label: 'Live event wall', icon: Tv, onClick: () => setCreative({ kind: 'wall', title: galleryTitle, albumId: collection?.kind === 'album' ? collection.id : null }), hint: 'Full-screen show for a TV or projector; new photos appear by themselves' },
+      galleryHasTrip && { key: 'trip', label: 'Trip replay', icon: Route, onClick: () => setCreative({ kind: 'trip', photos: galleryPhotos, title: galleryTitle }) },
+    ].filter(Boolean),
+    [gallerySlideshowPhotos, galleryPhotos, galleryTitle, galleryHasTrip, collection],
+  );
+  // The wall follows the live library, so new guest uploads show up while it runs (newest first).
+  const wallPhotos = useMemo(() => {
+    if (creative?.kind !== 'wall') return [];
+    const list = photos.filter((photo) => !photo.isVideo && (!creative.albumId || photo.albumId === creative.albumId));
+    return [...list].sort((a, b) => (b.createdAt?.getTime() || 0) - (a.createdAt?.getTime() || 0));
+  }, [creative, photos]);
+  const closeCreative = useCallback(() => setCreative(null), []);
 
   const dialogConfig = (() => {
     if (!dialog) return null;
@@ -701,7 +777,7 @@ export default function App() {
         <YearsStrip years={years} onOpenYear={setYearStory} />
         <Albums albums={albums} status={status} onOpenAlbum={openAlbum} onPlayAlbum={playAlbum} />
         <People people={people} status={status} onOpenPerson={openPerson} />
-        <Places photos={placePhotos} onOpenPhotos={openPhotoList} />
+        <Places photos={placePhotos} onOpenPhotos={openPhotoList} onReplay={(list) => setCreative({ kind: 'trip', photos: list, title: 'Where memories were made' })} />
         <GuestUploadCta folder={uploadFolder} onUpload={uploadPhotos} />
         <Gallery
           photos={galleryPhotos}
@@ -743,6 +819,9 @@ export default function App() {
           onRemovePerson={() => collection?.kind === 'person' && setDialog({ kind: 'removePerson', person: collection })}
           onDownload={() => requestDownload(galleryPhotos, galleryLabel)}
           hiddenCount={hiddenScope.length}
+          smartSearch={smartSearch}
+          smartMatched={smartMatched}
+          moreActions={galleryMore}
         />
         <About photos={photos} />
       </main>
@@ -812,6 +891,62 @@ export default function App() {
         <AnimatePresence>{collage && <CollageMaker key="collage" photos={collage.photos} title={collage.title} onClose={closeCollage} onToast={showToast} />}</AnimatePresence>
       </Suspense>
       <Suspense fallback={null}>
+        <AnimatePresence>
+          {creative?.kind === 'book' && <PhotoBook key="book" photos={creative.photos} title={creative.title} onClose={closeCreative} onToast={showToast} />}
+          {creative?.kind === 'card' && <GreetingCard key="card" photos={creative.photos} onClose={closeCreative} onToast={showToast} />}
+          {creative?.kind === 'compare' && <ThenAndNow key="compare" photos={creative.photos} onClose={closeCreative} onToast={showToast} />}
+          {creative?.kind === 'wall' && (
+            <EventWall
+              key="wall"
+              photos={wallPhotos}
+              title={creative.title}
+              uploadUrl={uploadFolder ? `${window.location.origin}${window.location.pathname}#add-photos` : null}
+              onRefresh={retry}
+              onExit={closeCreative}
+            />
+          )}
+          {creative?.kind === 'trip' && (
+            <TripReplay
+              key="trip"
+              photos={creative.photos}
+              title={creative.title}
+              onClose={closeCreative}
+              onOpenPhotos={(list) => {
+                setCreative(null);
+                openPhotoList(list);
+              }}
+            />
+          )}
+          {creative?.kind === 'edit' && (
+            <PhotoEditor
+              key="edit"
+              photo={creative.photo}
+              canSaveToDrive={auth.isSignedIn}
+              onSaveCopy={(blob, options) => saveEditedCopy(creative.photo, blob, options)}
+              onClose={closeCreative}
+              onToast={showToast}
+            />
+          )}
+        </AnimatePresence>
+      </Suspense>
+      <Suspense fallback={null}>
+        <AnimatePresence>
+          {bulk && auth.isSignedIn && (
+            <BulkEditDialog
+              key="bulk"
+              kind={bulk.kind}
+              photos={bulk.photos}
+              onApply={async (transform, describe, ids = bulk.photos.map((photo) => photo.id)) => {
+                const ok = await applyMetaChange(ids, transform, describe);
+                if (ok && selectMode) exitSelectMode();
+                return ok;
+              }}
+              onClose={() => setBulk(null)}
+            />
+          )}
+        </AnimatePresence>
+      </Suspense>
+      <Suspense fallback={null}>
         <AnimatePresence>{qr && <QrDialog key="qr" url={qr.url} title={qr.title} subtitle={qr.subtitle} onClose={closeQr} />}</AnimatePresence>
       </Suspense>
 
@@ -848,6 +983,12 @@ export default function App() {
               if (ok) exitSelectMode();
             }}
             onDone={exitSelectMode}
+            imageCount={onlyImages(selectedPhotos).length}
+            onMakeBook={() => setCreative({ kind: 'book', photos: onlyImages(selectedPhotos), title: galleryTitle })}
+            onMakeCard={() => setCreative({ kind: 'card', photos: onlyImages(selectedPhotos) })}
+            onCompare={() => setCreative({ kind: 'compare', photos: onlyImages(selectedPhotos) })}
+            onBulkCaption={() => setBulk({ kind: 'caption', photos: selectedPhotos })}
+            onBulkDate={() => setBulk({ kind: 'date', photos: selectedPhotos })}
           />
         )}
       </AnimatePresence>

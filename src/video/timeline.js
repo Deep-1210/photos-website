@@ -81,14 +81,19 @@ function dateRange(photos) {
  * How each photo moves on screen, based on its shape compared with the video frame:
  * wide photos pan across, very tall/wide ones float over a blurred copy, the rest push in or out.
  */
-function chooseMotion(photo, frameRatio, index, style, random) {
+function chooseMotion(photo, frameRatio, index, style, random, fit = 'auto') {
   const ratio = photo.aspectRatio || 1.5;
   const relative = ratio / frameRatio;
   const amount = style.motion;
   const direction = index % 2 ? 1 : -1;
-  if (relative > 1.3 && relative < 2.8) return { mode: 'cover', kind: 'panX', direction, amount };
-  if (relative < 0.78 && relative > 0.55 && frameRatio > 1) return { mode: 'cover', kind: 'panY', direction, amount };
-  if (relative >= 2.8 || relative <= 0.55 || (relative < 0.78 && frameRatio > 1)) return { mode: 'contain', kind: 'float', direction, amount };
+  const still = amount <= 0;
+  // "Whole": every photo floats in full over a blurred copy of itself.
+  if (fit === 'whole') return { mode: 'contain', kind: 'float', direction, amount };
+  const fill = fit === 'fill';
+  if (!still && relative > 1.3 && relative < 2.8) return { mode: 'cover', kind: 'panX', direction, amount };
+  if (!still && relative < 0.78 && relative > 0.55 && frameRatio > 1) return { mode: 'cover', kind: 'panY', direction, amount };
+  if (!fill && (relative >= 2.8 || relative <= 0.55 || (relative < 0.78 && frameRatio > 1))) return { mode: 'contain', kind: 'float', direction, amount };
+  if (still) return { mode: 'cover', kind: 'still', focusX: 0, focusY: 0, amount: 0 };
   const corners = [
     [-0.6, -0.5],
     [0.6, -0.4],
@@ -114,13 +119,46 @@ function chooseMotion(photo, frameRatio, index, style, random) {
  * @param {Array} [options.order] photos chosen and ordered by hand (otherwise picked automatically)
  * @param {Map} [options.captions] photo id → caption to show instead of its own ('' for none)
  * @param {boolean} [options.includeVideos] use video clips too
+ * @param {number} [options.pace] beats per photo are multiplied by this (1.6 slower … 0.6 faster)
+ * @param {number|null} [options.maxLength] target length in seconds (automatic picks only)
+ * @param {'story'|'newest'|'shuffle'} [options.sequence] order of automatic picks
+ * @param {'auto'|'fill'|'whole'} [options.fit] how photos fill the frame
+ * @param {Map} [options.holds] photo id → time-on-screen factor (0.5 short, 2 long)
+ * @param {boolean} [options.showCaptions] show captions on photos
+ * @param {boolean} [options.showDates] show the month when it changes
+ * @param {string|null} [options.subtitle] null = automatic, '' = none
+ * @param {string} [options.endTitle] closing card title ('' = the video title)
+ * @param {string} [options.endLine] small line under the closing title ('' = none)
+ * @param {boolean} [options.beatSync] cut on the song's beat (otherwise steady timing)
  */
-export function buildTimeline({ photos, style, music, format, title, favoriteIds, order = null, captions = null, includeVideos = false }) {
+export function buildTimeline({
+  photos,
+  style,
+  music,
+  format,
+  title,
+  favoriteIds,
+  order = null,
+  captions = null,
+  includeVideos = false,
+  pace = 1,
+  maxLength = null,
+  sequence: sequenceOrder = 'story',
+  fit = 'auto',
+  holds = null,
+  showCaptions = true,
+  showDates = true,
+  subtitle = null,
+  endTitle = '',
+  endLine = 'Made with Memories',
+  beatSync = true,
+}) {
   const random = seededRandom(`${style.key}:${photos.map((photo) => photo.id).join(',')}`);
   const frameRatio = format.width / format.height;
-  const multiplier = music ? (music.bpm > 150 ? 2 : music.bpm < 85 ? 0.5 : 1) : 1;
-  const period = music ? music.period : style.secondsPerBeat;
-  const beats = music ? music.beats : [];
+  const synced = Boolean(music) && beatSync;
+  const multiplier = synced ? (music.bpm > 150 ? 2 : music.bpm < 85 ? 0.5 : 1) : 1;
+  const period = synced ? music.period : style.secondsPerBeat;
+  const beats = synced ? music.beats : [];
   const beatTime = (k) => {
     if (k < beats.length) return beats[k];
     const last = beats.length ? beats[beats.length - 1] : 0;
@@ -133,13 +171,22 @@ export function buildTimeline({ photos, style, music, format, title, favoriteIds
   };
 
   // How many photos fit: within the song (if any) and the overall cap.
-  const pattern = style.beatPattern.map((beatsPerPhoto) => Math.max(1, Math.round(beatsPerPhoto * multiplier)));
+  const pattern = style.beatPattern.map((beatsPerPhoto) => Math.max(1, Math.round(beatsPerPhoto * multiplier * pace)));
   const averageSeconds = (pattern.reduce((a, b) => a + b, 0) / pattern.length) * period;
-  const limit = Math.min(music ? music.duration : MAX_DURATION, MAX_DURATION);
+  const limit = Math.min(music ? music.duration : MAX_DURATION, MAX_DURATION, maxLength || Infinity);
   const fitCount = Math.max(2, Math.floor((limit - INTRO_SECONDS - OUTRO_SECONDS) / averageSeconds));
   const story = storyOrder(photos, favoriteIds, includeVideos);
   const manual = Boolean(order?.length);
-  const chosen = manual ? order.slice(0, MAX_PHOTOS) : spreadPick(story, Math.min(fitCount, MAX_PHOTOS), favoriteIds);
+  let chosen = manual ? order.slice(0, MAX_PHOTOS) : spreadPick(story, Math.min(fitCount, MAX_PHOTOS), favoriteIds);
+  if (!manual && sequenceOrder === 'newest') chosen = [...chosen].reverse();
+  else if (!manual && sequenceOrder === 'shuffle') {
+    const shuffleRandom = seededRandom(`shuffle:${chosen.map((photo) => photo.id).join(',')}`);
+    chosen = [...chosen];
+    for (let i = chosen.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(shuffleRandom() * (i + 1));
+      [chosen[i], chosen[j]] = [chosen[j], chosen[i]];
+    }
+  }
   const stills = chosen.filter((photo) => !photo.isVideo);
 
   // The best photo opens the video behind the title (the first one, when the order was chosen by hand).
@@ -153,13 +200,15 @@ export function buildTimeline({ photos, style, music, format, title, favoriteIds
   let previousMonth = null;
   sequence.forEach((photo, i) => {
     const isLast = i === sequence.length - 1;
-    let count = pattern[i % pattern.length];
+    const hold = holds?.get(photo.id) || 1;
+    let count = Math.max(1, Math.round(pattern[i % pattern.length] * hold));
     if (isLast) count = Math.max(count * 2, Math.round(4 * multiplier)); // a slower, lingering ending
     let end = beatTime(k + count);
     const start = beatTime(k);
     // Keep every photo on screen long enough to see, and not forever.
     while (end - start < MIN_SEGMENT) end = beatTime(k + (count += 1));
-    while (end - start > MAX_SEGMENT && count > 1) end = beatTime(k + (count -= 1));
+    const longest = MAX_SEGMENT * Math.max(1, hold);
+    while (end - start > longest && count > 1) end = beatTime(k + (count -= 1));
     const caption = captions?.has(photo.id) ? captions.get(photo.id).trim() : photo.caption;
     const customCaption = Boolean(captions?.get(photo.id)?.trim());
     let clip = null;
@@ -167,28 +216,28 @@ export function buildTimeline({ photos, style, music, format, title, favoriteIds
       // Clips stay on screen for a few seconds of real footage, skipping a shaky first second.
       const length = (photo.duration || 4000) / 1000;
       const clipStart = length > 6 ? 1 : 0;
-      const wanted = Math.min(MAX_CLIP_SECONDS, Math.max(1.5, length - clipStart));
+      const wanted = Math.min(MAX_CLIP_SECONDS * hold, Math.max(1.5, length - clipStart));
       while (end - start < wanted - 1e-6) end = beatTime(k + (count += 1));
       while (end - start > wanted + period && count > 1) end = beatTime(k + (count -= 1));
       clip = { start: clipStart, length };
-    } else if (customCaption) {
+    } else if (customCaption && showCaptions) {
       while (end - start < CAPTION_SECONDS) end = beatTime(k + (count += 1));
     }
     k += count;
 
     const month = photo.displayDate ? monthFormatter.format(photo.displayDate) : null;
     let lower = null;
-    if (caption && (customCaption || end - start >= 1.8)) lower = { kind: 'caption', text: caption.split('\n')[0].slice(0, 70) };
-    else if (month && month !== previousMonth && end - start >= 1.4) lower = { kind: 'date', text: month };
+    if (showCaptions && caption && (customCaption || end - start >= 1.8)) lower = { kind: 'caption', text: caption.split('\n')[0].slice(0, 70) };
+    else if (showDates && month && month !== previousMonth && end - start >= 1.4) lower = { kind: 'date', text: month };
     if (month) previousMonth = month;
 
-    const motion = chooseMotion(photo, frameRatio, i, style, random);
+    const motion = chooseMotion(photo, frameRatio, i, style, random, fit);
     if (clip) motion.amount *= 0.35; // footage already moves
     segments.push({ kind: 'photo', photo, start, end, motion, lower, clip });
   });
 
   const outroStart = beatTime(k);
-  const duration = Math.min(outroStart + OUTRO_SECONDS, MAX_DURATION + OUTRO_SECONDS);
+  const duration = Math.min(outroStart + OUTRO_SECONDS, Math.max(MAX_DURATION, outroStart) + OUTRO_SECONDS);
   segments.push({ kind: 'outro', photo: [...sequence].reverse().find((photo) => !photo.isVideo) || hero, start: outroStart, end: duration, motion: { mode: 'cover', kind: 'pushIn', focusX: 0, focusY: 0, amount: 0.05 } });
 
   // Transition into every segment after the first, centred on the cut.
@@ -208,7 +257,7 @@ export function buildTimeline({ photos, style, music, format, title, favoriteIds
   const punches = [];
   if (style.punch) {
     segments.forEach((segment) => segment.transition?.type === 'cut' && punches.push(segment.start));
-    if (music?.strength?.length) {
+    if (synced && music.strength?.length) {
       music.beats.forEach((time, i) => {
         if (time > segments[0].end && time < outroStart && music.strength[i] > 0.8) punches.push(time);
       });
@@ -216,6 +265,7 @@ export function buildTimeline({ photos, style, music, format, title, favoriteIds
     punches.sort((a, b) => a - b);
   }
 
+  const autoSubtitle = [dateRange([...chosen].sort((a, b) => timeOf(a) - timeOf(b))), `${chosen.length} moments`].filter(Boolean).join('  ·  ');
   return {
     fps: FPS,
     width: format.width,
@@ -224,12 +274,15 @@ export function buildTimeline({ photos, style, music, format, title, favoriteIds
     segments,
     punches,
     title: title || 'Our memories',
-    subtitle: [dateRange(chosen), `${chosen.length} moments`].filter(Boolean).join('  ·  '),
+    autoSubtitle,
+    subtitle: subtitle === null ? autoSubtitle : subtitle,
+    endTitle: endTitle || title || 'Our memories',
+    endLine,
     photoCount: chosen.length,
     clipCount: chosen.length - stills.length,
     availableCount: story.length,
     chosen, // in story order, for the "Choose photos" list
     manual,
-    bpm: music?.confident ? music.bpm : null,
+    bpm: synced && music.confident ? music.bpm : null,
   };
 }

@@ -9,7 +9,7 @@ const UPLOAD_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 let uploadToken = null; // { value, expiresAt }
 let pickerPromise = null;
 
-async function getUploadToken() {
+export async function getUploadToken() {
   if (uploadToken && uploadToken.expiresAt > Date.now() + 60_000) return uploadToken.value;
   const google = await loadGoogleIdentity();
   return new Promise((resolve, reject) => {
@@ -31,7 +31,7 @@ async function getUploadToken() {
   });
 }
 
-function loadPicker() {
+export function loadPicker() {
   if (window.google?.picker) return Promise.resolve(window.google.picker);
   if (!pickerPromise) {
     pickerPromise = new Promise((resolve, reject) => {

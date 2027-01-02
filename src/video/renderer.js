@@ -4,6 +4,8 @@
  */
 const DISPLAY_FONT = '"Cormorant Garamond", Georgia, serif';
 const SANS_FONT = 'Inter, "Segoe UI", system-ui, sans-serif';
+const STAMP_FONT = '"Courier New", ui-monospace, Menlo, monospace';
+const stampFormatter = new Intl.DateTimeFormat(undefined, { day: '2-digit', month: 'short', year: 'numeric' });
 const PUNCH_SECONDS = 0.28;
 const PUNCH_AMOUNT = 0.055;
 
@@ -24,10 +26,12 @@ export async function loadVideoFonts() {
 }
 
 export class HighlightRenderer {
-  constructor({ timeline, style, store }) {
+  /** overlays: { dateStamp: boolean, corner: string } drawn over the photos. */
+  constructor({ timeline, style, store, overlays = {} }) {
     this.timeline = timeline;
     this.style = style;
     this.store = store;
+    this.overlays = overlays;
     const { width, height } = timeline;
     this.width = width;
     this.height = height;
@@ -111,15 +115,18 @@ export class HighlightRenderer {
     const incoming = current.transition && t < current.start + current.transition.duration / 2 ? { from: segments[index - 1], to: current } : null;
     const outgoing = next?.transition && t >= next.start - next.transition.duration / 2 ? { from: current, to: next } : null;
     const pair = incoming || outgoing;
+    let shown = current; // the segment that mostly fills the screen, for overlays
 
     if (pair && pair.to.transition.duration > 0) {
       const { type, duration: d, direction } = pair.to.transition;
       const p = clamp01((t - (pair.to.start - d / 2)) / d);
       this.drawTransition(ctx, type, p, direction, pair.from, pair.to, t);
+      shown = p < 0.5 ? pair.from : pair.to;
     } else {
       this.drawSegment(ctx, current, t);
     }
     ctx.restore();
+    this.drawOverlays(ctx, shown, t);
 
     // Texture and finishing touches (not affected by punch zoom).
     ctx.save();
@@ -143,6 +150,37 @@ export class HighlightRenderer {
       ctx.fillStyle = '#000';
       ctx.fillRect(0, 0, W, H);
       ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  /** Retro date stamp and corner signature, on photo segments only (not the title or ending cards). */
+  drawOverlays(ctx, segment, t) {
+    const { dateStamp, corner } = this.overlays;
+    if ((!dateStamp && !corner) || segment?.kind !== 'photo') return;
+    const { width: W, height: H } = this.timeline;
+    const u = this.unit;
+    const margin = 54 * u;
+    const appear = Math.min(clamp01((t - segment.start + 0.2) / 0.3), clamp01((segment.end - t + 0.2) / 0.3));
+    ctx.save();
+    ctx.textBaseline = 'alphabetic';
+    if (dateStamp && segment.photo?.displayDate) {
+      ctx.globalAlpha = 0.92 * appear;
+      ctx.font = `700 ${34 * u}px ${STAMP_FONT}`;
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#ffab3d';
+      ctx.shadowColor = 'rgba(255,120,20,0.85)';
+      ctx.shadowBlur = 10 * u;
+      ctx.fillText(stampFormatter.format(segment.photo.displayDate).toUpperCase().replace(/[.,]/g, ''), W - margin, H - 44 * u);
+    }
+    if (corner) {
+      ctx.globalAlpha = 0.85 * appear;
+      ctx.font = `italic 600 ${40 * u}px ${DISPLAY_FONT}`;
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#fff';
+      ctx.shadowColor = 'rgba(0,0,0,0.55)';
+      ctx.shadowBlur = 12 * u;
+      ctx.fillText(corner, margin, margin + 30 * u);
     }
     ctx.restore();
   }
@@ -337,7 +375,7 @@ export class HighlightRenderer {
   }
 
   drawOutro(ctx, segment, t, options) {
-    const { width: W, height: H, title } = this.timeline;
+    const { width: W, height: H, endTitle: title, endLine } = this.timeline;
     const u = this.unit;
     const alpha = options.alpha ?? 1;
     const image = this.store.get(segment.photo?.id);
@@ -354,9 +392,11 @@ export class HighlightRenderer {
     ctx.globalAlpha = alpha * appear;
     ctx.font = `italic 600 ${Math.min(110 * u, (W * 0.8) / Math.max(title.length * 0.42, 1))}px ${DISPLAY_FONT}`;
     ctx.fillText(title, W / 2, H / 2 - 30 * u + (1 - appear) * 20 * u);
-    ctx.globalAlpha = alpha * appear * 0.75;
-    ctx.font = `500 ${24 * u}px ${SANS_FONT}`;
-    drawTracked(ctx, 'MADE WITH MEMORIES', W / 2, H / 2 + 70 * u, 6 * u);
+    if (endLine) {
+      ctx.globalAlpha = alpha * appear * 0.75;
+      ctx.font = `500 ${24 * u}px ${SANS_FONT}`;
+      drawTracked(ctx, endLine.toUpperCase(), W / 2, H / 2 + 70 * u, 6 * u);
+    }
     ctx.restore();
   }
 

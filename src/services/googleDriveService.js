@@ -160,16 +160,17 @@ export async function fetchLibrary({ signal, onProgress } = {}) {
 
   const media = [];
   const seen = new Set();
-  const addMedia = (file, album) => {
+  // parentId: the folder the file sits in (edited copies are saved next to the original).
+  const addMedia = (file, album, parentId) => {
     if (!file?.id || seen.has(file.id) || !isMedia(file)) return;
     seen.add(file.id);
-    media.push(normalizeMedia(file, album));
+    media.push({ ...normalizeMedia(file, album), parentId });
   };
 
   const rootFiles = await listFolder({ apiKey, folderId, signal });
   const albumFolders = rootFiles.filter(isFolder);
   rememberUploadFolder(folderId, albumFolders.find((folder) => UPLOAD_FOLDER_NAME.test(folder.name || '')) || null);
-  rootFiles.forEach((file) => addMedia(file, null));
+  rootFiles.forEach((file) => addMedia(file, null, folderId));
   onProgress?.(media.length);
 
   let folderBudget = MAX_FOLDERS;
@@ -188,7 +189,7 @@ export async function fetchLibrary({ signal, onProgress } = {}) {
         if (isFolder(file)) {
           if (depth < MAX_DEPTH) queue.push({ id: file.id, depth: depth + 1 });
         } else {
-          addMedia(file, album);
+          addMedia(file, album, id);
         }
       }
       onProgress?.(media.length);

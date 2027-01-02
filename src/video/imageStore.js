@@ -239,18 +239,7 @@ export function gradeImage(bitmap, look, rotate = 0) {
   ctx.restore();
   ctx.filter = 'none';
   bitmap.close?.();
-  if (look?.tint) {
-    ctx.globalCompositeOperation = look.tint[1];
-    ctx.fillStyle = look.tint[0];
-    ctx.fillRect(0, 0, width, height);
-  }
-  if (look?.lift) {
-    // Lifted blacks, like faded film.
-    ctx.globalCompositeOperation = 'lighten';
-    ctx.fillStyle = look.lift;
-    ctx.fillRect(0, 0, width, height);
-  }
-  ctx.globalCompositeOperation = 'source-over';
+  applyTints(ctx, look, width, height);
 
   const soft = makeCanvas(Math.max(1, Math.round(width / 10)), Math.max(1, Math.round(height / 10)));
   const softCtx = soft.getContext('2d');
@@ -265,6 +254,22 @@ export function gradeImage(bitmap, look, rotate = 0) {
 
   const main = canvas.transferToImageBitmap ? canvas.transferToImageBitmap() : canvas;
   return { main, soft, backdrop, width, height, rotate };
+}
+
+/** The look's colour tint, the warmth adjustment, and lifted blacks (faded film). */
+function applyTints(ctx, look, width, height) {
+  for (const tint of [look?.tint, look?.warmth]) {
+    if (!tint) continue;
+    ctx.globalCompositeOperation = tint[1];
+    ctx.fillStyle = tint[0];
+    ctx.fillRect(0, 0, width, height);
+  }
+  if (look?.lift) {
+    ctx.globalCompositeOperation = 'lighten';
+    ctx.fillStyle = look.lift;
+    ctx.fillRect(0, 0, width, height);
+  }
+  ctx.globalCompositeOperation = 'source-over';
 }
 
 const CLIP_EDGE = 1280;
@@ -294,17 +299,7 @@ function makeClip(video, look) {
       if (look?.filter && filters) ctx.filter = look.filter;
       ctx.drawImage(video, 0, 0, width, height);
       ctx.filter = 'none';
-      if (look?.tint) {
-        ctx.globalCompositeOperation = look.tint[1];
-        ctx.fillStyle = look.tint[0];
-        ctx.fillRect(0, 0, width, height);
-      }
-      if (look?.lift) {
-        ctx.globalCompositeOperation = 'lighten';
-        ctx.fillStyle = look.lift;
-        ctx.fillRect(0, 0, width, height);
-      }
-      ctx.globalCompositeOperation = 'source-over';
+      applyTints(ctx, look, width, height);
       softCtx.drawImage(main, 0, 0, soft.width, soft.height);
       if (filters) backdropCtx.filter = 'blur(1.5px) brightness(0.8) saturate(1.2)';
       backdropCtx.drawImage(soft, -2, -2, backdrop.width + 4, backdrop.height + 4);

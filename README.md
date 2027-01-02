@@ -16,13 +16,21 @@ A premium photo and video gallery (light and dark themes) built with **React + V
 - **Hide photos**: editors can hide blurry shots or duplicates from the site without deleting them from Drive
 - **Editor tools**: **Clean up** finds near-duplicate and blurry photos and hides the extras in one go; **Faces** learns the faces of people you've tagged and suggests them in other photos ("Is this Ravi?"), all on the editor's device; and the viewer's **Photo tools** turn a sideways photo, feature it on the home page, or make it its album's cover
 - **Better slideshow**: Ken Burns, fade, slide or zoom transitions, 3–12 seconds per photo, shuffle, background music (MP3s in the Drive folder, or a song from your device), a title card for albums, and a play button on every album
-- **Highlight video**: the 🎬 button in the gallery (or **Video** for selected photos) opens a studio that edits a music video automatically. Pick a style (Celebration, Nostalgic, Elegant, Energetic, Travel, Wedding, Minimal), a colour look, a song, a title and a shape (portrait, landscape, square). It finds the song's beat, picks the best photos in date order (skipping near-identical bursts), cuts on the beat with cinematic motion, transitions, grain and titles, previews it live, and exports an MP4 — all in the browser. **Choose, order & caption** lets you pick the photos yourself, drag them into order and type a caption for any of them, and **Include video clips** mixes in short clips from your videos
+- **Highlight video**: the 🎬 button in the gallery (or **Video** for selected photos) opens a studio that edits a music video automatically. Pick a style (Celebration, Nostalgic, Elegant, Energetic, Travel, Wedding, Minimal), a colour look, a song, a title and a shape (portrait, landscape, square). It finds the song's beat, picks the best photos in date order (skipping near-identical bursts), cuts on the beat with cinematic motion, transitions, grain and titles, previews it live, and exports an MP4 — all in the browser. **Choose, order & caption** lets you pick the photos yourself, drag them into order and type a caption for any of them, and **Include video clips** mixes in short clips from your videos. Tabs in the studio add finer control: **Edit** (pace, video length, photo order, transitions, camera motion, photo fit, and a short/long time on screen for single photos), **Adjust** (brightness, contrast, saturation, warmth, vignette, film grain, beat zoom), **Text** (title style, subtitle, captions and month labels on or off, a retro date stamp, corner text, the ending title and line) and **Music** (where the song starts, and whether cuts follow the beat). Export in 1080p or a smaller 720p
 - **Collage maker**: select 2–9 photos and press **Collage**. Choose a layout (grid, polaroid, filmstrip, story), a shape (square, 4:5, 9:16, 3:2), a background, spacing, a colour look and a title, shuffle the arrangement, then download a 2160 px JPEG or share it
 - **Year in review**: a card for every year on the home page opens a full-screen story: the year's numbers, a month-by-month chart, the big events, the people and places, the best moments, and a button to turn the year into a highlight video
 - **Date scrubber**: a fast-scroll bar on the right of the gallery. Drag it to see the month, let go to jump there (arrow keys, Home and End work too)
+- **Smart search** (optional): press **Search inside photos** under the gallery toolbar and search finds photos by what's in them ("beach", "cake", "group photo", "sunset"), not only by name, caption or person. It runs on the visitor's device with an image-recognition model (CLIP, about 150 MB, downloaded once from a CDN and cached by the browser). The first run looks at every photo once, and the results are saved in the browser, so later visits only look at new photos
+- **Live event wall**: **More → Live event wall** turns a TV or projector into a full-screen wall for a party: Spotlight, Mosaic or Polaroid layouts, a clock, and new photos appear with "A new photo just arrived" as guests upload them (it checks Drive every minute by default, every 30 seconds to 5 minutes in its settings, or press **Check now**). When guest uploads are on it shows a QR code so guests can add their photos
+- **Photo book (PDF)**: **More → Photo book** in the gallery (or on selected photos in Select mode) lays the photos out into pages with a cover, month headings and captions, in A4, A4 landscape or square on white, cream or black paper, then downloads a print-ready PDF made on your device
+- **Greeting cards**: choose **Make a card** in the viewer's details panel, or select photos and choose **More → Greeting card** (then pick which photo to use). Ten designs (birthday, anniversary, wedding, Diwali, Holi, Eid, Christmas, New Year, thank you and plain), editable text, square, portrait or story shape, downloaded as a JPEG or shared
+- **Then & now**: select two photos and choose **More → Then & now** to compare them with a slider, side by side or stacked ("4 years apart"), and download the result
+- **Trip replay**: **Replay the journey** in Places (and **More → Trip replay** in the gallery) flies along the route between the places photos were taken, in date order, showing the photos at each stop, with play/pause, previous/next stop and 0.5×–2× speed
 - **Guest uploads** (optional): a **Were you there? Add your photos** card lets visitors upload into a "Guest uploads" folder with Google's own uploader. See [Guest uploads](#guest-uploads-optional)
 - **Animations**: photos grow out of their card into the viewer and shrink back on close, cards glide to their new place when you search, filter or sort, they fade in as you scroll, the hero collage drifts as you scroll, album covers flip through photos on hover, and hearts burst when you favorite. All of it turns off with the device's "reduce motion" setting
 - **Edit tags on the website** (optional): people who can edit the Drive folder sign in with Google and can add or remove names in the viewer, rename or remove a person everywhere, and tag many photos at once with Select mode. Changes are saved to Drive and show up straight away.
+- **Photo editor** (editors): **Edit photo** in the viewer's details panel crops (free, square, 4:5, 16:9 and more), straightens and turns a photo, adjusts light and colour, and adds filters. Download the result, or **Save a copy to Drive** next to the original, with the option to hide the original from the site. The original file is never changed
+- **Captions and dates for many photos** (editors): in Select mode, **More → Caption…** replaces, adds to or removes the caption on every selected photo, and **More → Date…** sets a date, shifts dates by days and hours (for a camera set to the wrong time), or goes back to the camera's date. **Change date** in the viewer's Photo tools fixes one photo
 - **Browse by date**: the gallery is sorted by date taken (falling back to upload date), grouped under month headings, with year filter buttons
 - **Videos**: shown with a play badge and duration, and played in the viewer with Google Drive's own player (slideshows skip videos)
 - **Faster repeat visits**: the photo list is saved in the browser and shown instantly, then refreshed from Drive in the background, with a "N new photos added" notice
@@ -51,21 +59,27 @@ A premium photo and video gallery (light and dark themes) built with **React + V
 │   │                    VideoPlayer, ThumbnailStrip, InfoPanel, Slideshow, QrDialog, Toast,
 │   │                    About, Footer, PeopleEditor, PromptDialog, EditorBar, SelectionBar,
 │   │                    OnThisDay, Places, MapView, PhotoFlight, DownloadPanel, CaptionEditor, HeartBurst,
-│   │                    HighlightMaker, PhotoChooser, CollageMaker, YearsStrip, YearInReview,
-│   │                    DateScrubber, CleanUp, FaceSuggestions, GuestUploadCta
+│   │                    HighlightMaker, StudioControls, PhotoChooser, CollageMaker, YearsStrip, YearInReview,
+│   │                    DateScrubber, CleanUp, FaceSuggestions, GuestUploadCta, MoreMenu, SmartSearchToggle,
+│   │                    BulkEditDialog, PhotoBook, GreetingCard, ThenAndNow, EventWall, PhotoEditor, TripReplay
 │   ├── services/        googleDriveService.js (reading Drive), libraryCache.js,
 │   │                    driveAuth.js (Google sign-in), driveTagService.js (saving tags)
 │   ├── hooks/           useDrivePhotos, useInfiniteScroll, useFavorites, useTheme, useInstallPrompt,
-│   │                    useDriveAuth
+│   │                    useDriveAuth, useSmartSearch
 │   ├── utils/           imageHelpers.js, albumHelpers.js, peopleHelpers.js, descriptionHelpers.js,
 │   │                    shareHelpers.js, async.js, memoriesHelpers.js, flightHelpers.js, scrollLock.js,
-│   │                    zipDownload.js, zipPicker.js
+│   │                    zipDownload.js, zipPicker.js, tripStops.js
 │   ├── collage/         drawCollage.js (collage layouts)
 │   ├── cleanup/         imageAnalysis.js (duplicate fingerprints and sharpness)
 │   ├── faces/           faceEngine.js (face finding and matching), faceCache.js (scan results in IndexedDB)
-│   ├── uploads/         guestUpload.js (Google Picker upload)
-│   ├── video/           styles.js (styles, looks, shapes), beats.js (beat detection), timeline.js (the edit),
-│   │                    imageStore.js, renderer.js (drawing frames), encoder.js (MP4 export)
+│   ├── uploads/         guestUpload.js (Google Picker upload), saveCopy.js (save an edited copy to Drive)
+│   ├── search/          smartSearch.js (search by what is in a photo, CLIP in the browser)
+│   ├── book/            bookLayout.js (photo book pages), pdfWriter.js (PDF file)
+│   ├── cards/           drawCard.js (greeting card designs)
+│   ├── editing/         photoEdits.js (crop, adjust and filters)
+│   ├── video/           styles.js (styles, looks, shapes), editOptions.js (studio edit options), beats.js (beat
+│   │                    detection), timeline.js (the edit), imageStore.js, renderer.js (drawing frames),
+│   │                    encoder.js (MP4 export)
 │   ├── App.jsx, main.jsx, index.css
 ├── .env.example
 ├── index.html
@@ -127,6 +141,7 @@ Hidden: yes
 Rotate: 90
 Featured: yes
 Album cover: yes
+Date: 2024-12-25 18:30
 ```
 
 - Any other text becomes the caption. It shows in the viewer and on hover, and search finds it. **Note:** text that was already in your descriptions now appears as captions too.
@@ -134,6 +149,7 @@ Album cover: yes
 - `Rotate: 90` (or 180, 270) turns the photo clockwise on the website, everywhere it appears. The file in Drive is not changed.
 - `Featured: yes` puts the photo first in the home page collage.
 - `Album cover: yes` makes it the cover of its album (one per album).
+- `Date: 2024-12-25` (optionally with a time, `18:30`) overrides the date the photo was taken, for sorting, month headings, On this day and everything else. Use it for scanned prints or a camera with the wrong clock. The details panel shows "Set on the website" for these dates.
 
 Editors normally set these with the buttons in the viewer, but typing them in Drive works too.
 
@@ -143,7 +159,7 @@ Put MP3 (or other audio) files in the Drive folder. They don't appear in the gal
 
 ### Highlight videos
 
-Videos are made on the visitor's device: nothing is uploaded. Chrome, Edge and Safari 16.4+ export an MP4 in a few seconds with WebCodecs; other browsers record it in real time (MP4 or WebM), so keep the tab visible until it finishes. A video is as long as the song (up to 3 minutes) and uses up to 120 photos; with more photos, the best spread across the dates is chosen. Favorites are preferred, and the best photo becomes the title backdrop.
+Videos are made on the visitor's device: nothing is uploaded. Chrome, Edge and Safari 16.4+ export an MP4 in a few seconds with WebCodecs; other browsers record it in real time (MP4 or WebM), so keep the tab visible until it finishes. A video is as long as the song (up to 3 minutes, or 15 s – 90 s when you choose a length in the **Edit** tab) and uses up to 120 photos; with more photos, the best spread across the dates is chosen. Favorites are preferred, and the best photo becomes the title backdrop.
 
 ## Editing tags from the website (optional)
 
@@ -155,7 +171,9 @@ Once signed in:
 - **Hide**: **Hide from the site** in the details panel, or select photos and press **Hide**. Hidden photos are listed in the gallery's **Hidden** tab, where **Show on the site** or **Unhide** brings them back.
 - **On a person's page**: **Rename** fixes a spelling in every photo, and renaming to an existing person merges the two. **Remove tag** takes the name off every photo. The photos themselves are never deleted.
 - **Select mode**: click **Select** above the gallery, pick photos (or **Select all**), then **Add people**, **Remove people**, **Feature** or **Hide**. Press `Esc` to leave.
-- **Photo tools** (details panel): **Left** / **Right** turn a sideways photo, **Feature on home** puts it in the home page collage, and **Make album cover** sets its album's cover.
+- **Photo tools** (details panel): **Left** / **Right** turn a sideways photo, **Feature on home** puts it in the home page collage, **Make album cover** sets its album's cover, and **Change date** fixes when it was taken.
+- **Captions and dates for many photos**: in Select mode, **More → Caption…** or **More → Date…** (set, shift by days and hours, or back to the camera's date). A preview shows the change before it is saved.
+- **Edit photo** (details panel): crop, turn, adjust and add a filter, then **Save a copy to Drive**. The copy goes into the same folder as the original. The first time, Google asks you to confirm that folder in its picker. This uses the same limited permission as guest uploads (the site can only touch files it created), so the original is never changed. Tick **Hide the original from the site** to show only the edited copy.
 - **Clean up** (editor bar): compares every photo on your device and groups near-duplicates, marking the best of each group (favourited, tagged, sharpest, largest). It also lists blurry photos at three levels. Tap photos to choose, then **Hide from the site**.
 - **Faces** (editor bar): learns each person's face from photos you've already tagged (one person per photo works best), then scans untagged photos, or all of them, and asks "Is this …?". Confirm one at a time or **Yes to all**. It runs entirely in the browser with about 12 MB of face-recognition models (`public/models/face`, from [@vladmandic/face-api](https://github.com/vladmandic/face-api), MIT). The first scan takes a while; results are remembered on that device, so later scans only look at new photos.
 

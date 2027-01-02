@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { Calendar, Camera, Clock, ExternalLink, Eye, EyeOff, FileImage, FolderOpen, HardDrive, ImageUp, LoaderCircle, MapPin, Maximize2, MessageSquareText, RotateCcw, RotateCw, Star, Upload, Users, X } from 'lucide-react';
+import { Calendar, CalendarClock, Camera, Clock, ExternalLink, Eye, EyeOff, FileImage, FolderOpen, Gift, HardDrive, ImageUp, LoaderCircle, MapPin, Maximize2, MessageSquareText, RotateCcw, RotateCw, SlidersHorizontal, Star, Upload, Users, X } from 'lucide-react';
 import CaptionEditor from './CaptionEditor.jsx';
 import PeopleEditor from './PeopleEditor.jsx';
 import { formatBytes, formatDate, formatDuration, formatImageType, getDriveViewUrl } from '../utils/imageHelpers.js';
@@ -64,10 +64,18 @@ export default function InfoPanel({ photo, onClose, onOpenPerson, editor }) {
             {formatDuration(photo.duration)}
           </Row>
         )}
-        {photo.takenAt && (
-          <Row icon={Calendar} label="Date taken">
-            {formatDate(photo.takenAt)} · {timeFormatter.format(photo.takenAt)}
+        {photo.dateSetting && photo.displayDate ? (
+          <Row icon={Calendar} label="Date">
+            {formatDate(photo.displayDate)}
+            {photo.dateSetting.includes(' ') ? ` · ${timeFormatter.format(photo.displayDate)}` : ''}
+            <span className="block text-xs text-white/50">Set on the website{photo.takenAt ? ` · camera says ${formatDate(photo.takenAt)}` : ''}</span>
           </Row>
+        ) : (
+          photo.takenAt && (
+            <Row icon={Calendar} label="Date taken">
+              {formatDate(photo.takenAt)} · {timeFormatter.format(photo.takenAt)}
+            </Row>
+          )
         )}
         {photo.createdAt && (
           <Row icon={Upload} label="Uploaded">
@@ -114,6 +122,22 @@ export default function InfoPanel({ photo, onClose, onOpenPerson, editor }) {
         Open in Google Drive
       </a>
 
+      {!photo.isVideo && editor?.tools && (
+        <div className="mt-6">
+          <p className="text-xs uppercase tracking-[0.14em] text-white/45">Create</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" onClick={() => editor.tools.editPhoto(photo)} className={TOOL}>
+              <SlidersHorizontal className="h-4 w-4" />
+              Edit photo
+            </button>
+            <button type="button" onClick={() => editor.tools.makeCard(photo)} className={TOOL}>
+              <Gift className="h-4 w-4" />
+              Make a card
+            </button>
+          </div>
+        </div>
+      )}
+
       {canEdit && (
         <div className="mt-6 rounded-2xl border border-white/10 p-4">
           <p className="text-xs text-white/55">{photo.hidden ? 'This photo is hidden. Only editors can see it.' : 'Hide blurry shots or duplicates. The file stays in Drive.'}</p>
@@ -149,6 +173,12 @@ export default function InfoPanel({ photo, onClose, onOpenPerson, editor }) {
               <button type="button" onClick={() => editor.setAlbumCover(photo, !photo.cover)} disabled={busy} className={`${TOOL} ${photo.cover ? 'bg-sky-300/20 text-sky-200' : ''}`} aria-pressed={photo.cover}>
                 <ImageUp className="h-4 w-4" />
                 {photo.cover ? 'Album cover' : 'Make album cover'}
+              </button>
+            )}
+            {editor.editDate && (
+              <button type="button" onClick={() => editor.editDate(photo)} disabled={busy} className={TOOL}>
+                <CalendarClock className="h-4 w-4" />
+                Change date
               </button>
             )}
           </div>

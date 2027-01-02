@@ -1,11 +1,19 @@
 import { motion } from 'framer-motion';
-import { Clapperboard, Download, Eye, LayoutGrid, Star, EyeOff, UserMinus, UserPlus, X } from 'lucide-react';
+import { BookOpen, CalendarClock, Clapperboard, Columns2, Download, Eye, Gift, LayoutGrid, MessageSquareText, Star, EyeOff, UserMinus, UserPlus, X } from 'lucide-react';
+import MoreMenu from './MoreMenu.jsx';
 import { formatCount } from '../utils/imageHelpers.js';
 
 /** Action bar for select mode: download, tag, untag or hide many photos at once. */
-export default function SelectionBar({ count, total, onSelectAll, onClear, onDownload, onMakeVideo, canMakeVideo, onMakeCollage, canMakeCollage, onToggleFeatured, allFeatured, canEdit, onAddPeople, onRemovePeople, onToggleHidden, hiddenView, onDone, busy }) {
+export default function SelectionBar({ count, total, onSelectAll, onClear, onDownload, onMakeVideo, canMakeVideo, onMakeCollage, canMakeCollage, onToggleFeatured, allFeatured, canEdit, onAddPeople, onRemovePeople, onToggleHidden, hiddenView, onDone, busy, imageCount = 0, onMakeBook, onMakeCard, onCompare, onBulkCaption, onBulkDate }) {
   const allSelected = count > 0 && count === total;
   const disabled = !count || busy;
+  const more = [
+    onMakeBook && { key: 'book', label: 'Photo book (PDF)', icon: BookOpen, onClick: onMakeBook, disabled: imageCount < 1 },
+    onMakeCard && { key: 'card', label: 'Greeting card', icon: Gift, onClick: onMakeCard, disabled: imageCount < 1 },
+    onCompare && { key: 'compare', label: 'Then & now', icon: Columns2, onClick: onCompare, disabled: imageCount < 2, hint: imageCount < 2 ? 'Select at least 2 photos' : undefined },
+    canEdit && onBulkCaption && { key: 'caption', label: 'Caption…', icon: MessageSquareText, onClick: onBulkCaption, disabled: busy, divider: true },
+    canEdit && onBulkDate && { key: 'date', label: 'Date…', icon: CalendarClock, onClick: onBulkDate, disabled: busy },
+  ].filter(Boolean);
   return (
     <motion.div
       initial={{ opacity: 0, y: 30 }}
@@ -55,6 +63,7 @@ export default function SelectionBar({ count, total, onSelectAll, onClear, onDow
             </button>
           </>
         )}
+        {more.length > 0 && <MoreMenu items={more} label="More for the selected photos" placement="up" className="btn-ghost py-2" disabled={disabled} />}
         <button type="button" onClick={onDone} className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-muted transition-colors hover:bg-sand hover:text-ink" aria-label="Exit select mode" title="Done">
           <X className="h-5 w-5" />
         </button>
